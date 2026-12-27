@@ -151,7 +151,7 @@ func (r *Runner) markExecutionUnknown(folder, containerID string) {
 func (r *Runner) tryIdleSlot(folder string) (func(), bool) {
 	r.agentSlotsMu.Lock()
 	defer r.agentSlotsMu.Unlock()
-	if r.draining || r.agentSlots[folder] != nil || r.unknownExecutions[folder] != "" {
+	if r.draining || r.agentSlots[folder] != nil || r.logins[folder] != nil || r.unknownExecutions[folder] != "" {
 		return nil, false
 	}
 	if r.agentSlots == nil {
@@ -186,6 +186,9 @@ func (r *Runner) admissionErrorLocked(folder string) error {
 	}
 	if r.unknownExecutions[folder] != "" {
 		return fmt.Errorf("%w: %s", ErrExecutionUnproven, folder)
+	}
+	if r.logins[folder] != nil {
+		return ErrLoginActive
 	}
 	for scope := range r.unknownExecutions {
 		if strings.HasPrefix(scope, "container:") {
