@@ -345,7 +345,7 @@ and the message is not changed. A restart forgets every token: the press
 toasts «Кнопка устарела».
 
 Pickers: `/model` with no args offers the provider's model names (Claude:
-`fable`, `opus`, `sonnet`, `haiku`; Codex: none, any id is typed) plus
+`fable`, `opus`, `sonnet`, `haiku`; Codex: the models its account lists, or any typed id) plus
 `default`; `/provider` with no args offers `claude`, `codex`; `/silent`
 with no args offers `on`, `off`. The current one is marked `✓` and styled
 `primary`.
