@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-11-19 (owner-approved implementation-first reprioritization)
+**Last updated:** 2026-12-27 (CLI update and Codex model picker live; CI billing lock)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -12,6 +12,22 @@ messages, commands, attachments and supported button interactions, without
 per-check permission. See [CLAUDE.md](../CLAUDE.md#workflow-rules). Older references
 to "owner in Telegram" do not require handing automatable checks back to the
 owner. No acceptance result or deployment status changes with this instruction.
+
+## CLI update live, follow-ups open — 2026-12-27
+
+Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `f2db07f`, which is built from
+**unmerged** PR #202 (Codex models in the `/model` picker). PR #201 is merged. The owner
+authorized both live updates without CI. [Evidence](deployments/2026-12-27-cli-update-rollout.md).
+
+1. **GitHub billing lock:** no CI job starts. Once unlocked, rerun main run 52116951244 and
+   PR #202 checks, then review and merge #202.
+2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
+   model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
+3. **`/login` blocks itself** when the login process outlives its attachment: stop that
+   process and wait for its exit before verification; log the real error class.
+4. Log in the Telegram CLI, then finish client, Claude and elevated acceptance; requalify
+   group images/catalog before enabling groups; reconcile three pending control repairs
+   (turns 572, 665, 758).
 
 ## Resume here — implementation first, then comprehensive acceptance, 2026-11-19
 
