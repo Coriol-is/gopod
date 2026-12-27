@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-12-27 (CLI update and Codex model picker live; CI billing lock)
+**Last updated:** 2026-12-27 (CLI update and Codex model picker live; login fix in PR #203; CI billing lock)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -23,8 +23,10 @@ authorized both live updates without CI. [Evidence](deployments/2026-12-27-cli-u
    PR #202 checks, then review and merge #202.
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
-3. **`/login` blocks itself** when the login process outlives its attachment: stop that
-   process and wait for its exit before verification; log the real error class.
+3. **`/login` blocks itself** on the deployed controller, also when a message or task arrives
+   during sign-in. Fixed in [PR #203](https://github.com/Coriol-is/gopod/pull/203), tested
+   locally with real Docker and CLIs; **not reviewed, merged or deployed**. Merges cleanly
+   with #202. Until it is live, restart gopod if a login leaves the chat blocked.
 4. Log in the Telegram CLI, then finish client, Claude and elevated acceptance; requalify
    group images/catalog before enabling groups; reconcile three pending control repairs
    (turns 572, 665, 758).
