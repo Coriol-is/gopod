@@ -15,6 +15,8 @@ type ConversationSelectionDeps struct {
 	Change    func(context.Context, store.ConversationSelection, string, string) (store.ConversationSelection, error)
 	Folder    func(int64) string
 	Providers []string
+	// CodexModels lists the models the chat's Codex account can use (nil: unknown).
+	CodexModels func(folder string) []string
 }
 
 // RegisterConversationSelectionCommands replaces chat-wide provider/model UX.
@@ -54,6 +56,8 @@ func RegisterConversationSelectionCommands(r *Router, d ConversationSelectionDep
 			choices := []string{"default", "inherit"}
 			if selected.Provider == "claude" {
 				choices = append([]string{"fable", "opus", "sonnet", "haiku"}, choices...)
+			} else if selected.Provider == "codex" && d.CodexModels != nil {
+				choices = append(slices.Clone(d.CodexModels(folder)), choices...)
 			}
 			if cmd.Name == "model" && len(cmd.Args) == 0 {
 				source = "свой выбор"

@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -112,5 +113,46 @@ func TestScopedFallbackBindsAttemptRevisionAndKeepsOtherTopics(t *testing.T) {
 	resp, e = r.Dispatch(ctx, cmd)
 	if e != nil || resp.Code == 0 || retried != 1 {
 		t.Fatalf("stale fallback: %+v %v", resp, e)
+	}
+}
+
+func TestCodexModelPickerOffersAccountModels(t *testing.T) {
+	st := testStore(t)
+	if e := st.RegisterChat(t.Context(), store.RegisteredChat{JID: "tg:100", Folder: "owner", IsOwner: true, AddedAt: 1}); e != nil {
+		t.Fatal(e)
+	}
+	provider := "codex"
+	r := New(silentLog())
+	RegisterConversationSelectionCommands(r, ConversationSelectionDeps{Read: func(ctx context.Context, f string, thread int) (store.ConversationSelection, error) {
+		return st.ResolveConversationSelection(ctx, f, thread, provider)
+	}, Change: st.ChangeConversationSelection, Folder: func(int64) string { return "owner" }, Providers: []string{"claude", "codex"},
+		CodexModels: func(folder string) []string { return []string{"gpt-6-luna", folder + "-model"} }})
+	caller := Caller{Source: SourceTelegram, ChatID: 100, ThreadID: 7, IsOwner: true}
+	labels := func() (out []string) {
+		t.Helper()
+		resp, e := r.Dispatch(t.Context(), Command{Name: "model", Caller: caller})
+		if e != nil || resp.Code != 0 {
+			t.Fatalf("picker: %+v %v", resp, e)
+		}
+		for _, row := range resp.Buttons {
+			for _, b := range row {
+				out = append(out, b.Label)
+			}
+		}
+		return out
+	}
+	if got := labels(); !slices.Equal(got, []string{"gpt-6-luna", "owner-model", "✓ default", "inherit"}) {
+		t.Fatalf("codex choices: %v", got)
+	}
+	if resp, e := r.Dispatch(t.Context(), Command{Name: "model", Args: []string{"gpt-6-luna"}, Caller: caller}); e != nil || resp.Code != 0 {
+		t.Fatalf("select: %+v %v", resp, e)
+	}
+	if got := labels(); got[0] != "✓ gpt-6-luna" {
+		t.Fatalf("current model not marked: %v", got)
+	}
+	provider = "claude"
+	caller.ThreadID = 8
+	if got := labels(); slices.Contains(got, "gpt-6-luna") {
+		t.Fatalf("codex models offered for claude: %v", got)
 	}
 }

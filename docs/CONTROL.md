@@ -349,6 +349,8 @@ Pickers: `/model` with no args offers the provider's model names (Claude:
 `default`; `/provider` with no args offers `claude`, `codex`; `/silent`
 with no args offers `on`, `off`. The current one is marked `✓` and styled
 `primary`.
+For Codex the names come from the CLI's own model cache for that chat, so they follow
+the account's plan; without a cache only `default` and `inherit` are offered.
 
 Confirmations (owner Q6): `/clear` and `/provider <name>` answer `CodeConfirm` with Yes (`danger`) / Cancel; a
 provider picked from the picker is confirmed the same way. `/chats
