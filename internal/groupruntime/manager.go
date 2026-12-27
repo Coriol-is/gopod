@@ -433,10 +433,10 @@ func (m *Manager) probe(ctx context.Context, id string, cmd []string) (string, s
 
 func exactVersion(output, expected string) bool {
 	switch expected {
-	case "2.1.310":
-		return strings.TrimSpace(output) == "2.1.310 (Claude Code)"
-	case "0.164.0":
-		return strings.TrimSpace(output) == "codex-cli 0.164.0"
+	case "2.1.358":
+		return strings.TrimSpace(output) == "2.1.358 (Claude Code)"
+	case "0.180.0":
+		return strings.TrimSpace(output) == "codex-cli 0.180.0"
 	default:
 		return false
 	}

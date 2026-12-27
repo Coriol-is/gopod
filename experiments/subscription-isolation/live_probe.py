@@ -29,7 +29,7 @@ from http_tool_bridge import start_bridge
 CAPTURE_LIMIT = 262144
 INPUT_LIMIT = 16384
 CLAUDE_ALLOWED_TOOLS = {"mcp__group__group_exec", "EndConversation"}
-EXPECTED_VERSIONS = {'claude': '2.1.310 (Claude Code)', 'codex': 'codex-cli 0.164.0'}
+EXPECTED_VERSIONS = {'claude': '2.1.358 (Claude Code)', 'codex': 'codex-cli 0.180.0'}
 
 
 @dataclass

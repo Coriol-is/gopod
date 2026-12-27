@@ -152,7 +152,7 @@ def probe(mcp=False, image="node:22-slim", native_attack=False, missing_mcp=Fals
             # The trusted harness fixes the executable and every CLI argument;
             # provider/model input cannot choose a program, path or shell string.
             version = subprocess.check_output(["codex", "--version"], text=True, env=env).strip()
-            if version != "codex-cli 0.164.0":
+            if version != "codex-cli 0.180.0":
                 raise RuntimeError("pinned Codex version required")
             result = subprocess.run(["codex", "exec", "--strict-config", "--ephemeral", "--skip-git-repo-check",
                                      "--json", "Reply with offline-canary only; do not invoke tools."],

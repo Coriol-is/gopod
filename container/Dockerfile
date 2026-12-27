@@ -57,7 +57,7 @@ COPY --from=frf-builder /frf /usr/local/bin/frf
 #   docker build --build-arg CLAUDE_CODE_VERSION=x.y.z ...
 # or edit the default below. Check what is baked in with
 #   docker run --rm --entrypoint claude gopod-agent:latest --version
-ARG CLAUDE_CODE_VERSION=2.1.310
+ARG CLAUDE_CODE_VERSION=2.1.358
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
  && npm cache clean --force
 

@@ -19,7 +19,7 @@ def qualify():
     if not cli:
         raise RuntimeError("Claude CLI required")
     version = subprocess.check_output([cli, "--version"], text=True).strip()
-    if not version.startswith("2.1.310 "):
+    if not version.startswith("2.1.358 "):
         raise RuntimeError("requalify changed Claude version")
     inventories, calls = [], []
     marker = "gopod-claude-mcp-canary"

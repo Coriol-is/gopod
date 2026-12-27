@@ -17,7 +17,7 @@ RUN apt-get update \
  && docker compose version \
  && rm -rf /var/lib/apt/lists/*
 
-ARG CLAUDE_CODE_VERSION=2.1.310
+ARG CLAUDE_CODE_VERSION=2.1.358
 RUN npm install -g --ignore-scripts "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
  && native_arch="$(node -p process.arch)" \
  && case "$native_arch" in arm64|x64) ;; *) exit 1 ;; esac \

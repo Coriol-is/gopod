@@ -110,9 +110,9 @@ func (p *GroupProvider) RequiredEnvVars() []string { return nil }
 func (p *GroupProvider) PolicyVersion() string     { return GroupNativePolicyVersion }
 func (p *GroupProvider) ExpectedVersion() string {
 	if p.Name() == "claude" {
-		return "2.1.310"
+		return "2.1.358"
 	}
-	return "0.164.0"
+	return "0.180.0"
 }
 
 // GroupExecEnv contains only fixed policy values. Proxy/capability credentials

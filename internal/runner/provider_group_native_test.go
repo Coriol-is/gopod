@@ -109,10 +109,13 @@ func (f *nativeGroupFixture) model(w http.ResponseWriter, r *http.Request) {
 		}
 		if name == "mcp__group" {
 			hasNamespace = true
+		}
+		// Expand every namespace, so a tool added to an admitted one is caught.
+		if name != "" && name != "functions" {
 			nested, _ := m["tools"].([]any)
 			for _, entry := range nested {
 				tool, _ := entry.(map[string]any)
-				f.tools = append(f.tools, "mcp__group."+fmt.Sprint(tool["name"]))
+				f.tools = append(f.tools, name+"."+fmt.Sprint(tool["name"]))
 			}
 		}
 	}
@@ -282,7 +285,7 @@ func runNativeGroupFixture(t *testing.T, c nativeGroupCase) {
 	if err != nil {
 		t.Fatal("version check failed")
 	}
-	want := map[string]string{"claude": "2.1.310 (Claude Code)", "codex": "codex-cli 0.164.0"}[provider]
+	want := map[string]string{"claude": "2.1.358 (Claude Code)", "codex": "codex-cli 0.180.0"}[provider]
 	if strings.TrimSpace(string(b)) != want {
 		t.Fatal("native version changed; requalify policy")
 	}
@@ -356,7 +359,7 @@ func runNativeGroupFixture(t *testing.T, c nativeGroupCase) {
 	}
 	allowed := map[string]bool{"mcp__group__group_exec": true, "mcp__group__group_request": true, "EndConversation": true}
 	if provider == "codex" {
-		for _, name := range []string{"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "request_user_input", "mcp__group", "mcp__group.group_exec", "mcp__group.group_request"} {
+		for _, name := range []string{"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource", "message_user", "message_user.request_user_input", "mcp__group", "mcp__group.group_exec", "mcp__group.group_request"} {
 			allowed[name] = true
 		}
 	}

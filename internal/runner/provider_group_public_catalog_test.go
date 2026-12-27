@@ -14,7 +14,7 @@ import (
 // mocks; each case uses a fresh synthetic HOME with no real account credentials.
 func TestGroupNativeInventoryPublicCatalog(t *testing.T) {
 	requireNativeGroupQualification(t)
-	raw, err := os.ReadFile(filepath.Join("..", "..", "container", "group", "policy", "codex-models-0.164.0.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "container", "group", "policy", "codex-models-0.180.0.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestGroupNativeInventoryPublicCatalog(t *testing.T) {
 	if err = json.Unmarshal(catalog.JSON, &metadata); err != nil {
 		t.Fatal(err)
 	}
-	if len(metadata.Models) != 11 {
+	if len(metadata.Models) != 15 {
 		t.Fatal("public model set changed; requalify exact pinned catalog")
 	}
 	for _, model := range metadata.Models {

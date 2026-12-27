@@ -48,8 +48,9 @@ func (c Catalog) Select(requested, defaultModel string) (string, error) {
 	return requested, nil
 }
 
-// Known fields are pinned to Codex 0.164.0 ModelInfo, including the documented
-// legacy base-instructions adapter. Unknown future metadata is not authority.
+// Known fields are the Codex 0.164.0 ModelInfo set, including the documented
+// legacy base-instructions adapter, requalified against 0.180.0. Fields added
+// since then are dropped: unknown future metadata is not authority.
 var modelKeys = keySet(`slug display_name description default_reasoning_level supported_reasoning_levels shell_type visibility supported_in_api priority additional_speed_tiers service_tiers default_service_tier available_access_programs availability_nux upgrade model_messages include_skills_usage_instructions include_plugin_usage_instructions include_apps_usage_instructions supports_reasoning_summary_parameter default_reasoning_summary support_verbosity default_verbosity apply_patch_tool_type web_search_tool_type truncation_policy supports_image_detail_original context_window max_context_window auto_compact_token_limit comp_hash effective_context_window_percent experimental_supported_tools input_modalities supports_search_tool supports_experimental_context use_responses_lite supports_reasoning_effort_updates node_repl_auto_review_required node_repl_disabled auto_review_model_override model_specialty tool_mode multi_agent_version multi_agent_reasoning_effort guardian base_instructions`)
 var caps = map[string]any{
 	"apply_patch_tool_type": nil, "tool_mode": "direct", "experimental_supported_tools": []any{},

@@ -7,7 +7,12 @@ from codex_probe import probe
 
 ALLOWED_NATIVE_CONTROLS = {
     "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource",
-    "request_user_input", "get_goal", "create_goal", "update_goal",
+}
+# Codex 0.180 groups its native controls into namespaces; contents are exact.
+ALLOWED_NAMESPACES = {
+    "mcp__group": ["group_exec"],
+    "message_user": ["request_user_input"],
+    "goals": ["create_goal", "get_goal", "update_goal"],
 }
 
 
@@ -16,8 +21,9 @@ def assert_restricted_inventory(test, result):
         test.assertFalse(request["has_authorization"])
         for tool in request["tools"]:
             if tool["type"] == "namespace":
-                test.assertEqual(tool["name"], "mcp__group")
-                test.assertEqual(tool["tools"], [{"name": "group_exec", "type": "function"}])
+                test.assertIn(tool["name"], ALLOWED_NAMESPACES)
+                test.assertEqual(tool["tools"], [{"name": name, "type": "function"}
+                                                 for name in ALLOWED_NAMESPACES[tool["name"]]])
             else:
                 test.assertEqual(tool["type"], "function")
                 test.assertIn(tool["name"], ALLOWED_NATIVE_CONTROLS)
@@ -31,15 +37,17 @@ class InventoryGateTests(unittest.TestCase):
     def test_known_controls_and_exact_group_namespace_allowed(self):
         for name in ALLOWED_NATIVE_CONTROLS:
             assert_restricted_inventory(self, self.result({"name": name, "type": "function"}))
-        assert_restricted_inventory(self, self.result({"name": "mcp__group", "type": "namespace",
-                                                       "tools": [{"name": "group_exec", "type": "function"}]}))
+        for namespace, names in ALLOWED_NAMESPACES.items():
+            assert_restricted_inventory(self, self.result({"name": namespace, "type": "namespace",
+                                                           "tools": [{"name": name, "type": "function"} for name in names]}))
 
     def test_unknown_names_types_and_extra_namespace_tools_fail_closed(self):
         cases = [
             {"name": "new_file_reader", "type": "function"},
             {"name": "exec_command", "type": "function"},
-            {"name": "get_goal", "type": "custom"},
-            {"name": "get_goal", "type": "function", "tools": []},
+            {"name": "read_mcp_resource", "type": "custom"},
+            {"name": "read_mcp_resource", "type": "function", "tools": []},
+            {"name": "message_user", "type": "namespace", "tools": [{"name": "request_user_input", "type": "function"}, {"name": "send_message_to_user_async", "type": "function"}]},
             {"name": "mcp__personal", "type": "namespace", "tools": [{"name": "group_exec", "type": "function"}]},
             {"name": "mcp__group", "type": "namespace", "tools": [{"name": "group_exec", "type": "function"}, {"name": "read_auth", "type": "function"}]},
         ]

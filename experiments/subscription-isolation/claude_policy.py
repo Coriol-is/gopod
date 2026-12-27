@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a Claude 2.1.310 qualification command; never execute it.
+"""Generate a Claude 2.1.358 qualification command; never execute it.
 
 This module does not inspect, read, export or copy an authentication store.
 The runtime owner must provide a separate, minimal trusted CLI environment.
