@@ -25,8 +25,8 @@ def main():
  cli_image=preloaded_image_id(options.cli_image)
  mock_image=preloaded_image_id(options.mock_image)
  version=subprocess.run(['docker','run','--rm','--pull=never','--network=none','--entrypoint=codex','--',cli_image,'--version'],text=True,capture_output=True,stdin=subprocess.DEVNULL,timeout=15)
- if version.returncode or version.stdout.strip()!='codex-cli 0.164.0':
-  raise SystemExit('pinned Codex 0.164.0 image required')
+ if version.returncode or version.stdout.strip()!='codex-cli 0.180.0':
+  raise SystemExit('pinned Codex 0.180.0 image required')
  name='gopod-codex-fallback-'+uuid.uuid4().hex[:10]
  network=name+'-net'; model=name+'-model'; cli=name+'-cli'
  def b64(value):return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip('=')

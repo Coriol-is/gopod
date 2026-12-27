@@ -48,13 +48,18 @@ image is reproducible and visible in git:
 
 | Image | Arg | Default |
 |---|---|---|
-| `gopod-agent` | `CLAUDE_CODE_VERSION` | `2.1.310` |
-| `gopod-agent-codex` | `CODEX_VERSION` | `0.164.0` |
+| `gopod-agent` | `CLAUDE_CODE_VERSION` | `2.1.358` |
+| `gopod-agent-codex` | `CODEX_VERSION` | `0.180.0` |
 
 Bump = edit the default (one-line commit) or pass
 `--build-arg CLAUDE_CODE_VERSION=x.y.z`. Nothing rebuilds agent images
 automatically; `docker compose build` only rebuilds the gopod binary.
 After a bump, rebuild the images on every host that runs gopod.
+
+A bump is not only the Dockerfiles. The same versions are pinned in the group
+policy (`internal/runner/provider_group.go`, `internal/groupruntime`), CI, the
+isolation probes and the [group model catalog](group/policy/README.md); change
+them together and rerun the group qualification below.
 
 Check what a built image carries:
 
@@ -69,12 +74,22 @@ gopod also logs the version once per container spawn
 The Docker integration suite can assert the expected versions:
 
 ```sh
-GOPOD_TEST_CLAUDE_VERSION=2.1.310 GOPOD_TEST_CODEX_VERSION=0.164.0 \
+GOPOD_TEST_CLAUDE_VERSION=2.1.358 GOPOD_TEST_CODEX_VERSION=0.180.0 \
   go test -tags docker_integration -run 'AgentImage|CodexImage' ./internal/runner/
 ```
 
 `GOPOD_TEST_AGENT_IMAGE` / `GOPOD_TEST_CODEX_IMAGE` point it at
 differently tagged images. Tests skip when an image is not built.
+
+### Qualification on 2026-12-27
+
+Claude Code 2.1.358 and Codex CLI 0.180.0 were npm `latest` that day. All seven
+images were built on local Linux ARM64 Docker. The image integration tests, the
+offline group auth and ChatGPT-auth SSE probes, and all 89 native group
+inventory cases passed. Codex 0.180 moved `request_user_input` into a
+`message_user` namespace and the goal tools into `goals`; the checks now pin the
+exact contents of each namespace. No authenticated model turn was part of this
+qualification.
 
 ### Qualification on 2026-10-25
 
@@ -180,7 +195,7 @@ The separate synthetic ChatGPT-auth Docker fixture runs on an internal network:
 python3 experiments/subscription-isolation/codex_sse_auth_probe.py --cli-image gopod-agent-group-codex:latest
 ```
 
-Profile image npm installs disable package lifecycle scripts. Claude 2.1.310 ships
+Profile image npm installs disable package lifecycle scripts. Claude ships
 an executable placeholder in the wrapper package, so the reviewed Docker build
 links `claude` directly to the installed pinned Linux optional-package binary,
 checks the supported architecture and verifies its version. No upstream installer

@@ -32,7 +32,7 @@ jobs:
           node-version: '22'
       - name: Install pinned native CLIs (no account login)
         run: |
-          npm install --prefix "$RUNNER_TEMP/isolation-cli" @anthropic-ai/claude-code@2.1.310 @openai/codex@0.164.0
+          npm install --prefix "$RUNNER_TEMP/isolation-cli" @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
           echo "$RUNNER_TEMP/isolation-cli/node_modules/.bin" >> "$GITHUB_PATH"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:

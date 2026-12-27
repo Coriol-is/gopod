@@ -115,7 +115,7 @@ func validateProviderRoutes(provider string, routes []isolationproxy.Route) erro
 				inference = true
 				continue
 			}
-			if r.Method == http.MethodGet && r.Path == "/backend-api/codex/models" && r.Query == "client_version=0.164.0" && r.Body == isolationproxy.NoBody {
+			if r.Method == http.MethodGet && r.Path == "/backend-api/codex/models" && r.Query == "client_version=0.180.0" && r.Body == isolationproxy.NoBody {
 				continue
 			}
 			return ErrUnavailable

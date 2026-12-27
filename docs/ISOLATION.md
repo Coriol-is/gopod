@@ -319,7 +319,7 @@ snapshot read-only. It validates default and requested model membership before
 starting native execution and forces that model on new, resumed and fresh runs.
 A native cache, dynamic refresh or unknown-model fallback cannot replace it.
 
-Model metadata is authority in Codex 0.164.0: it can enable patch, code wrappers,
+Model metadata is authority in Codex 0.180.0: it can enable patch, code wrappers,
 experimental utilities and agents independently of some feature flags. Group
 policy v2 removes those capabilities and replaces source prompt templates with
 fixed shared-space instructions. Personal native providers and selections do not
@@ -329,7 +329,7 @@ For the example data root, prepare it explicitly with the trusted host CLI:
 
 ```sh
 gopod-group-catalog \
-  --source container/group/policy/codex-models-0.164.0.json \
+  --source container/group/policy/codex-models-0.180.0.json \
   --output /opt/gopod/data/group-codex-catalog.json \
   --default-model gpt-6.1-sol
 ```

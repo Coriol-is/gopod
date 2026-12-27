@@ -22,7 +22,7 @@
 //
 // Example, after bumping the pins in container/personal/Dockerfile*:
 //
-//     GOPOD_TEST_CLAUDE_VERSION=2.1.310 GOPOD_TEST_CODEX_VERSION=0.164.0 \
+//     GOPOD_TEST_CLAUDE_VERSION=2.1.358 GOPOD_TEST_CODEX_VERSION=0.180.0 \
 //       go test -tags docker_integration -run 'AgentImage|Codex' ./internal/runner/
 
 package runner
