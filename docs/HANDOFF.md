@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-12-27 (CLI update and Codex model picker live; login fix in PR #203; CI billing lock)
+**Last updated:** 2026-12-27 (CLI update, Codex model picker and login fix live from unmerged PRs; CI billing lock)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -15,18 +15,17 @@ owner. No acceptance result or deployment status changes with this instruction.
 
 ## CLI update live, follow-ups open — 2026-12-27
 
-Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `f2db07f`, which is built from
-**unmerged** PR #202 (Codex models in the `/model` picker). PR #201 is merged. The owner
-authorized both live updates without CI. [Evidence](deployments/2026-12-27-cli-update-rollout.md).
+Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `0c998fb`: a local merge of
+**unmerged** PR #202 (`8901be3`, Codex models in `/model`) and PR #203 (`adb61ec`, login fix),
+branch `integration/login-and-picker`, not pushed. PR #201 is merged. The owner authorized
+all three live updates without CI or independent review. [Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
 1. **GitHub billing lock:** no CI job starts. Once unlocked, rerun main run 52116951244 and
-   PR #202 checks, then review and merge #202.
+   the checks of PRs #202 and #203, then review and merge both.
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
-3. **`/login` blocks itself** on the deployed controller, also when a message or task arrives
-   during sign-in. Fixed in [PR #203](https://github.com/Coriol-is/gopod/pull/203), tested
-   locally with real Docker and CLIs; **not reviewed, merged or deployed**. Merges cleanly
-   with #202. Until it is live, restart gopod if a login leaves the chat blocked.
+3. **`/login` no longer blocks its chat** ([PR #203](https://github.com/Coriol-is/gopod/pull/203)),
+   live since 20:46 UTC. Pending: a real sign-in with a valid code through Telegram.
 4. Log in the Telegram CLI, then finish client, Claude and elevated acceptance; requalify
    group images/catalog before enabling groups; reconcile three pending control repairs
    (turns 572, 665, 758).

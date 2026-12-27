@@ -66,3 +66,17 @@ not observed. The new CLI's changed URL output is parsed correctly.
 
 Groups stay disabled (`EnabledGroups` empty). Their runtime config still pins old image
 digests and the 0.164.0 catalog, so groups must be requalified before being enabled.
+
+## Rollout 3 — login process fix, controller `0c998fb`
+
+`0c998fb` is a local merge of `8901be3` (PR #202) and `adb61ec` (PR #203). The owner authorized
+the rollout without CI or independent review; CI is still blocked by the billing lock.
+
+- Checks on the merged tree: `go vet`, full `go test ./...`, and the CI Docker
+  `Stream`/`Lifecycle` tests with `-race` passed. `FreshPreemption` was skipped locally (no
+  agent image).
+- Backup `20261227T204514Z-db-58bf7633` verified; rollback `gopod-rollback:pre-0c998fb`.
+- Turns, outbox, tasks and deliveries were idle; the three known control repairs stayed pending.
+- Controller healthy at 20:46 UTC, binary SHA-256 `5d356cea…37ff03` matches the build. Chats,
+  sessions, tasks and preferences kept identical row hashes. Claude reports logged in.
+- Not checked live: `/login` through Telegram, including a valid code.
