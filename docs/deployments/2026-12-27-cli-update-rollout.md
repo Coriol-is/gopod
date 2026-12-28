@@ -80,3 +80,32 @@ the rollout without CI or independent review; CI is still blocked by the billing
 - Controller healthy at 20:46 UTC, binary SHA-256 `5d356cea…37ff03` matches the build. Chats,
   sessions, tasks and preferences kept identical row hashes. Claude reports logged in.
 - Not checked live: `/login` through Telegram, including a valid code.
+
+## Incident 2026-12-28 — idle owner chat refused all work
+
+From 09:01 UTC every turn and scheduled task in the owner chat failed with
+`ErrExecutionUnproven`; the user saw "Execution status is unknown; reconciliation is
+required". The container ran only `sleep`. A new task had cancelled background memory
+extraction while it was checking the container's processes; the aborted check was stored as
+an unproven exit, which only the container's death clears. The code dates to `5c36b81`
+(2026-11-01), so rollouts 1–3 did not introduce it.
+
+The log text matches that path and a local test reproduced the permanent block (5 of 400
+cancellations). The cancellation itself was not logged, so the cause is inferred.
+
+- Unblocked at 23:42 UTC by stopping the idle `gopod-owner` container.
+- Missed work was not replayed. Affected tasks are recorded as `done`.
+
+## Rollout 4 — aborted process check fix, controller `f2c2b93`
+
+`f2c2b93` is `0c998fb` plus a local merge of `42c2615`
+([PR #204](https://github.com/Coriol-is/gopod/pull/204), stacked on #203). The owner approved
+the rollout without CI.
+
+- Checks on the merged tree: `go vet`, full `go test ./...`, race tests for runner, telegram and
+  `cmd/gopod`, Docker `Lifecycle`/`Stream` tests passed. `FreshPreemption` was skipped (no
+  agent image). 400 cancellations against a real container: none refused or blocked.
+- Backup `20261228T234620Z-db-60e54820` verified; rollback `gopod-rollback:pre-f2c2b93`.
+- Controller healthy at 23:48 UTC, binary SHA-256 `9302b177…23f182` matches the build; chats,
+  sessions, tasks and preferences kept identical row hashes; no warnings or errors after start.
+- Not yet observed: a real turn or scheduled task on this version.

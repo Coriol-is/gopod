@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-12-27 (CLI update, Codex model picker and login fix live from unmerged PRs; CI billing lock)
+**Last updated:** 2026-12-29 (chat-block fix live; controller runs unmerged PRs #202–#204; CI billing lock)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -15,13 +15,13 @@ owner. No acceptance result or deployment status changes with this instruction.
 
 ## CLI update live, follow-ups open — 2026-12-27
 
-Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `0c998fb`: a local merge of
-**unmerged** PR #202 (`8901be3`, Codex models in `/model`) and PR #203 (`adb61ec`, login fix),
-branch `integration/login-and-picker`, not pushed. PR #201 is merged. The owner authorized
-all three live updates without CI or independent review. [Evidence](deployments/2026-12-27-cli-update-rollout.md).
+Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `f2c2b93`: a local merge of
+**unmerged** PR #202 (`8901be3`, Codex models in `/model`), PR #203 (`adb61ec`, login fix) and
+PR #204 (`42c2615`, chat-block fix, stacked on #203), branch `integration/login-and-picker`,
+not pushed. PR #201 is merged. The owner authorized all four live updates without CI or independent review. [Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
 1. **GitHub billing lock:** no CI job starts. Once unlocked, rerun main run 52116951244 and
-   the checks of PRs #202 and #203, then review and merge both.
+   the checks of PRs #202, #203 and #204, then review and merge them (#203 before #204).
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
 3. **`/login` no longer blocks its chat** ([PR #203](https://github.com/Coriol-is/gopod/pull/203)),
@@ -29,6 +29,11 @@ all three live updates without CI or independent review. [Evidence](deployments/
 4. Log in the Telegram CLI, then finish client, Claude and elevated acceptance; requalify
    group images/catalog before enabling groups; reconcile three pending control repairs
    (turns 572, 665, 758).
+5. **Idle chat refused all work on 2026-12-28** (09:01–23:42 UTC): fixed by
+   [PR #204](https://github.com/Coriol-is/gopod/pull/204), live since 23:48 UTC. Pending: confirm
+   the 09:00 UTC scheduled batch on 2026-12-29 completes.
+6. **Noted, not fixed:** a scheduled task refused before it starts is recorded as `done`, so it
+   is neither retried nor visible as failed.
 
 ## Resume here — implementation first, then comprehensive acceptance, 2026-11-19
 
