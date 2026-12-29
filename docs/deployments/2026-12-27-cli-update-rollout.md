@@ -108,4 +108,26 @@ the rollout without CI.
 - Backup `20261228T234620Z-db-60e54820` verified; rollback `gopod-rollback:pre-f2c2b93`.
 - Controller healthy at 23:48 UTC, binary SHA-256 `9302b177…23f182` matches the build; chats,
   sessions, tasks and preferences kept identical row hashes; no warnings or errors after start.
-- Not yet observed: a real turn or scheduled task on this version.
+- The 09:00 UTC batch on 2026-12-29 ran on this version: turns 1014 and 1016 finished in the
+  log. At 09:01:17 a new task again cancelled background memory extraction (`extraction failed
+  … context canceled`), the trigger of the incident, and the chat kept working.
+  Both tasks marked their result `empty`, so no message was due. Turn 1015 (`preset-gmail.urgent`)
+  was dropped by batching, an older defect recorded in HANDOFF.
+
+## Rollout 5 — merged `main`, controller `fe6c012`, 2026-12-29
+
+The billing lock was lifted, so CI ran on all three PRs. An independent review found no blockers;
+its findings on #203 were fixed in `1efdf7c` and `9c51420` (a login whose exit is unproven now
+stops the container, and the hold clears once the runtime is gone or idle). The reviewer did not
+re-review those final commits; tests that failed before them pass.
+
+- Merged by admin squash with the owner's explicit permission: #202 `d6fee5c`, #203 `b71f737`,
+  #204 `fe6c012`. `test` and `isolation-spike` were green on each merged head. Sonar failed on
+  #202 (advisory).
+- Code on `fe6c012` is identical to the tree that passed vet, full tests, race tests and Docker
+  `Lifecycle`/`Stream` tests locally.
+- Backup `20261229T090847Z-db-8ba77acb` verified; rollback `gopod-rollback:pre-fe6c012`.
+- `main` CI for `fe6c012` is green (run 52487987175).
+- Controller healthy at 09:10 UTC, binary SHA-256 `27675586…6a53de` matches the build; chats,
+  sessions, tasks and preferences kept identical row hashes; no warnings or errors after start.
+- Not yet observed: a real turn or `/login` on this version.

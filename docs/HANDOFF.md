@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-12-29 (chat-block fix live; controller runs unmerged PRs #202–#204; CI billing lock)
+**Last updated:** 2026-12-29 (PRs #202–#204 merged; controller `fe6c012` live from `main`)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -13,27 +13,31 @@ per-check permission. See [CLAUDE.md](../CLAUDE.md#workflow-rules). Older refere
 to "owner in Telegram" do not require handing automatable checks back to the
 owner. No acceptance result or deployment status changes with this instruction.
 
-## CLI update live, follow-ups open — 2026-12-27
+## CLI update and chat-block fixes merged and live — 2026-12-29
 
-Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `f2c2b93`: a local merge of
-**unmerged** PR #202 (`8901be3`, Codex models in `/model`), PR #203 (`adb61ec`, login fix) and
-PR #204 (`42c2615`, chat-block fix, stacked on #203), branch `integration/login-and-picker`,
-not pushed. PR #201 is merged. The owner authorized all four live updates without CI or independent review. [Evidence](deployments/2026-12-27-cli-update-rollout.md).
+Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `fe6c012`, built from `main`.
+PRs #201–#204 are merged; required CI was green on each merged head of #202–#204, and an
+independent review found no blockers. The owner authorized the admin merges of #202–#204 past
+the one-approval rule; this is not a general bypass. CI runs again, the billing lock is gone.
+[Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
-1. **GitHub billing lock:** no CI job starts. Once unlocked, rerun main run 52116951244 and
-   the checks of PRs #202, #203 and #204, then review and merge them (#203 before #204).
+1. **Proposed next, not fixed:** a scheduled task refused before it starts is recorded as
+   `done`/`success`, so it is neither retried nor visible as failed. Fourteen runs were lost
+   this way on 2026-12-28.
+   **Also found 2026-12-29, not fixed:** scheduled tasks due at the same minute can share one
+   queue batch (`sameBatch`), and only the last item's prompt runs (`internal/telegram/resume.go`,
+   `items[len(items)-1]`). At 09:00 UTC `preset-gmail.urgent` (turn 1015) was batched with
+   `preset-cal.agenda` (1016), never reached the agent, and was still recorded as `success`.
+   Fix both together: one task per batch, and a real status for a run that did not execute.
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
-3. **`/login` no longer blocks its chat** ([PR #203](https://github.com/Coriol-is/gopod/pull/203)),
-   live since 20:46 UTC. Pending: a real sign-in with a valid code through Telegram.
-4. Log in the Telegram CLI, then finish client, Claude and elevated acceptance; requalify
-   group images/catalog before enabling groups; reconcile three pending control repairs
-   (turns 572, 665, 758).
-5. **Idle chat refused all work on 2026-12-28** (09:01–23:42 UTC): fixed by
-   [PR #204](https://github.com/Coriol-is/gopod/pull/204), live since 23:48 UTC. Pending: confirm
-   the 09:00 UTC scheduled batch on 2026-12-29 completes.
-6. **Noted, not fixed:** a scheduled task refused before it starts is recorded as `done`, so it
-   is neither retried nor visible as failed.
+3. **Pending acceptance:** a real `/login` with a valid code, the `/model` picker in a real
+   client, the elevated runtime. The Telegram CLI is logged out; the owner must log it in.
+4. Requalify group images/catalog before enabling groups; reconcile three pending control
+   repairs (turns 572, 665, 758).
+5. **Review nits left open:** a stale picker button can save `codex-mini-latest` on a Claude
+   conversation; Claude-style names in the Codex cache are not filtered; `StartConversationLogin`
+   is untested; `WaitDrained` may overrun by up to 5 s per chat when Docker hangs.
 
 ## Resume here — implementation first, then comprehensive acceptance, 2026-11-19
 
