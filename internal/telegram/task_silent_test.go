@@ -11,8 +11,8 @@ import (
 )
 
 // A scheduled run has one delivery owner: the agent's IPC messages. Its stdout
-// is never sent, and an agent failure never makes the queue rerun a finished
-// execution just because nothing could be delivered.
+// is never sent. An agent failure is reported to the queue so the run is recorded
+// as failed, but marked no-replay so a finished execution is never rerun.
 func TestTaskTurnRunsSilentlyAndNeverSendsStdout(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -38,8 +38,12 @@ func TestTaskTurnRunsSilentlyAndNeverSendsStdout(t *testing.T) {
 			}
 			for _, streaming := range []bool{true, false} {
 				b.streamEnabled = streaming
-				if err := b.NewAgentHandler()(context.Background(), []queue.Item{item}); err != nil {
-					t.Fatalf("handler err = %v, want nil so the queue never reruns the turn", err)
+				err := b.NewAgentHandler()(context.Background(), []queue.Item{item})
+				if !errors.Is(err, tc.err) {
+					t.Fatalf("handler err = %v, want %v", err, tc.err)
+				}
+				if err != nil && !noReplayError(err) {
+					t.Fatalf("handler err = %v is retryable; the queue would rerun the turn", err)
 				}
 			}
 			if runs != 2 {

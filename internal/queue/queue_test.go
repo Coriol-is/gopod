@@ -898,14 +898,14 @@ func TestQueueBatchesLeadingSameThreadRun(t *testing.T) {
 	}
 }
 
-func TestQueueNeverBatchesTaskWithUserMessage(t *testing.T) {
+func TestQueueRunsEveryTaskInItsOwnBatch(t *testing.T) {
 	for name, tc := range map[string]struct {
 		order []string
 		want  string
 	}{
 		"task then user": {[]string{"task", "telegram"}, "x|0|1"},
 		"user then task": {[]string{"telegram", "task"}, "x|0|1"},
-		"same source":    {[]string{"task", "task", "telegram", "telegram"}, "x|0,1|2,3"},
+		"task then task": {[]string{"task", "task", "telegram", "telegram"}, "x|0|1|2,3"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newBatchRecorder(1+len(tc.order), true)

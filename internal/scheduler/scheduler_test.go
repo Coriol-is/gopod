@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -306,5 +307,90 @@ func TestStaleTaskSnapshotCannotRevivePausedOrUpdatedTask(t *testing.T) {
 				t.Fatalf("stale snapshot overwrote mutation: %+v", current)
 			}
 		})
+	}
+}
+
+// refusedError mimics a run the runner refused: failed, and never replayed.
+type refusedError struct{}
+
+func (refusedError) Error() string  { return "execution refused" }
+func (refusedError) NoReplay() bool { return true }
+
+// Tasks due at the same minute wait behind a running turn together. Each must
+// reach the agent and record its own outcome: like the production handler, this
+// one runs only the last item of a batch.
+func TestTasksDueTogetherEachRunAndRecordTheirOwnOutcome(t *testing.T) {
+	st := newSchedulerTestStore(t)
+	ctx := context.Background()
+	const slot = int64(1)
+	started, release, finished := make(chan struct{}), make(chan struct{}), make(chan struct{}, 4)
+	var mu sync.Mutex
+	ran := map[string]int{}
+	handler := func(_ context.Context, items []queue.Item) error {
+		text := items[len(items)-1].Text
+		if text == "busy" {
+			close(started)
+			<-release
+			return nil
+		}
+		mu.Lock()
+		ran[text]++
+		mu.Unlock()
+		if text == "refused" {
+			return refusedError{}
+		}
+		return nil
+	}
+	q := queue.New(ctx, handler, 1, storeAdapter{st}, discardLogger())
+	t.Cleanup(q.Close)
+	s := New(st, q, discardLogger())
+	q.OnDone(func(queue.Item, error) { finished <- struct{}{} })
+
+	q.Enqueue(ctx, queue.Item{Source: "telegram", SourceID: "1:1", ChatID: 1, Folder: "owner", Text: "busy"})
+	<-started
+	ids := map[string]string{}
+	for _, prompt := range []string{"first", "refused", "last"} {
+		id, err := st.CreateTask(ctx, store.TaskRecord{ChatFolder: "owner", ChatJID: "tg:1", Prompt: prompt, ScheduleType: "once", ScheduleValue: "2020-01-01T00:00:00Z", NextRun: slot})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[prompt] = id
+		task, err := st.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.runTask(ctx, task, 5000)
+	}
+	close(release)
+	for range 4 {
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a turn never finished")
+		}
+	}
+
+	for prompt, want := range map[string]struct{ run, turn, err string }{
+		"first":   {"success", store.TurnDone, ""},
+		"refused": {"error", store.TurnFailed, "execution refused"},
+		"last":    {"success", store.TurnDone, ""},
+	} {
+		mu.Lock()
+		n := ran[prompt]
+		mu.Unlock()
+		if n != 1 {
+			t.Errorf("task %q ran %d times, want 1", prompt, n)
+		}
+		run, err := st.GetTaskRun(ctx, ids[prompt], slot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		turn, err := st.GetTurn(ctx, run.TurnID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if run.Status != want.run || run.Error != want.err || turn.Status != want.turn {
+			t.Errorf("task %q: run %q error %q turn %q, want %+v", prompt, run.Status, run.Error, turn.Status, want)
+		}
 	}
 }

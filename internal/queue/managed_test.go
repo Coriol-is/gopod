@@ -397,8 +397,11 @@ func TestSameBatchNeverCoalescesManagedRuns(t *testing.T) {
 			t.Errorf("%s coalesced", name)
 		}
 	}
-	if !sameBatch(legacy, Item{Source: "task"}) || !sameBatch(tg, Item{Source: "telegram"}) {
-		t.Error("legacy batching changed")
+	if sameBatch(legacy, Item{Source: "task"}) {
+		t.Error("two legacy tasks coalesced: only the last one would run")
+	}
+	if !sameBatch(tg, Item{Source: "telegram"}) {
+		t.Error("user message batching changed")
 	}
 }
 
