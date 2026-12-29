@@ -345,10 +345,12 @@ and the message is not changed. A restart forgets every token: the press
 toasts «Кнопка устарела».
 
 Pickers: `/model` with no args offers the provider's model names (Claude:
-`fable`, `opus`, `sonnet`, `haiku`; Codex: none, any id is typed) plus
+`fable`, `opus`, `sonnet`, `haiku`; Codex: the models its account lists, or any typed id) plus
 `default`; `/provider` with no args offers `claude`, `codex`; `/silent`
 with no args offers `on`, `off`. The current one is marked `✓` and styled
 `primary`.
+For Codex the names come from the CLI's own model cache for that chat, so they follow
+the account's plan; without a cache only `default` and `inherit` are offered.
 
 Confirmations (owner Q6): `/clear` and `/provider <name>` answer `CodeConfirm` with Yes (`danger`) / Cancel; a
 provider picked from the picker is confirmed the same way. `/chats

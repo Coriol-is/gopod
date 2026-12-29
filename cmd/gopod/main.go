@@ -592,6 +592,7 @@ func run() error {
 		control.RegisterConversationSelectionCommands(router, control.ConversationSelectionDeps{
 			Read: agentRunner.ConversationSelection, Change: agentRunner.ChangeConversationSelection,
 			Folder: chatFolderLookup, Providers: []string{"claude", "codex"},
+			CodexModels: func(folder string) []string { return runner.CodexModels(cfg.DataDir, folder) },
 		})
 
 		// /silent (D055): per-chat progress-only streaming, persisted like /model.
