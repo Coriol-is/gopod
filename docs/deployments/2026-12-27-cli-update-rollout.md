@@ -144,5 +144,9 @@ records failed or refused runs as `error` (D076).
 - Controller started at 16:15 UTC, healthy, 0 restarts, binary SHA-256 `e20065ce…60caa0` matches
   the build; chats, sessions, tasks and preferences kept identical row hashes; no warnings or
   errors after start.
-- First coinciding run on this version: 17:00 UTC, `freefeed-daily-digest` and
-  `preset-gmail.urgent`.
+- `main` CI for `951208e` is green (run 52561070569); the Sonar analysis was cancelled.
+- First coinciding run, 17:00 UTC: `freefeed-daily-digest` (turn 1028, 42 s) and
+  `preset-gmail.urgent` (turn 1029, 23 s) ran one after the other, each in its own batch, and both
+  ended `done`/`success`. Memory extraction after the first was cancelled by the second (one
+  WARN) and the queue kept working.
+- Not yet observed live: a failed task recorded as `error`, a `skipped` slot.

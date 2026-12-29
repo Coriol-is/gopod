@@ -22,7 +22,7 @@ the one-approval rule; this is not a general bypass. CI runs again, the billing 
 [Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
 1. **Scheduled tasks, [PR #205](https://github.com/Coriol-is/gopod/pull/205), live since
-   2026-12-29 16:15 UTC, not yet observed on a real coinciding run:** tasks due in the
+   2026-12-29 16:15 UTC and confirmed on the coinciding 17:00 UTC run:** tasks due in the
    same minute no longer share a batch (only the last one ran), a failed or refused run is
    recorded as `error` instead of `success`, and slots of a still-unfinished recurring task are
    `skipped` ([D076](DECISIONS.md)). Rows written before this fix may say `success` for runs that
