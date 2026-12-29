@@ -180,25 +180,6 @@ func (r *Runner) selectionGuard(ctx context.Context, folder string) error {
 	return nil
 }
 
-// PrepareConversationLogin holds admission through selection and allocation. The
-// controller's already-reserved login slot fences subsequent model work.
-func (r *Runner) PrepareConversationLogin(ctx context.Context, folder string, thread int, tier Tier, al *mountsec.Allowlist) (string, AgentProvider, error) {
-	release, ok := r.tryIdleSlot(folder)
-	if !ok {
-		return "", nil, ErrFolderBusy
-	}
-	defer release()
-	ctx = context.WithValue(ctx, selectionLoginKey{}, true)
-	ctx, err := r.selectConversation(ctx, folder, thread)
-	if err != nil {
-		return "", nil, err
-	}
-	if err = r.verifyQuiescent(ctx, folder); err != nil {
-		return "", nil, err
-	}
-	id, err := r.ensure(ctx, folder, tier, al)
-	return id, r.providerForContext(ctx, folder), err
-}
 func (r *Runner) CheckConversationAuth(ctx context.Context, folder string, thread int, expected string, tier Tier, al *mountsec.Allowlist) (AuthStatus, error) {
 	release, err := r.acquireAgentSlot(ctx, folder)
 	if err != nil {

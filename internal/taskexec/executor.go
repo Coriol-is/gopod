@@ -62,7 +62,7 @@ func mapPreSpawn(err error) error {
 		errors.Is(err, runner.ErrManagedTasksDisabled):
 		return fmt.Errorf("%w: %v", queue.ErrDenied, err)
 	case errors.Is(err, runner.ErrPolicyUnknown), errors.Is(err, runner.ErrExecutionUnproven),
-		errors.Is(err, runner.ErrRecycleNeedsSlot):
+		errors.Is(err, runner.ErrRecycleNeedsSlot), errors.Is(err, runner.ErrLoginActive):
 		return fmt.Errorf("%w: %v", queue.ErrNotStarted, err)
 	}
 	return err

@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -16,8 +17,8 @@ import (
 )
 
 // loginTimeout is how long a /login session stays open waiting for
-// the user to paste the OAuth code. Timeout closes its attachment and
-// cleans the session; this is not proof the CLI process was terminated.
+// the user to paste the OAuth code. Timeout stops the CLI and cleans the
+// session; the runner proves the exit or holds the chat (runner.LoginExec).
 const loginTimeout = 10 * time.Minute
 
 const loginPrivateToast = "Sign in from private chat"
@@ -225,10 +226,33 @@ func (b *Bot) loginReserved(ctx context.Context, m *models.Message, thread int, 
 func (b *Bot) loginFailed(ctx context.Context, chatID int64, thread int, folder, what string, err error) {
 	b.log.Error("/login: "+what+" failed",
 		slog.String("folder", folder),
-		slog.String("error_class", "login_failed"))
+		slog.String("error_class", loginErrorClass(err)))
 	if chatID > 0 {
 		b.replyLoginText(ctx, chatID, thread, loginTextFailed)
 	}
+}
+
+// loginErrorClass names err for the log. Raw text may quote provider output, so
+// only known classes are written.
+func loginErrorClass(err error) string {
+	for _, known := range []struct {
+		err   error
+		class string
+	}{
+		{runner.ErrExecutionUnproven, "execution_unproven"},
+		{runner.ErrLoginActive, "login_active"},
+		{runner.ErrFolderBusy, "folder_busy"},
+		{runner.ErrDraining, "restart_draining"},
+		{runner.ErrProviderChanged, "provider_changed"},
+		{store.ErrStaleScope, "stale_scope"},
+		{context.DeadlineExceeded, "timeout"},
+		{context.Canceled, "canceled"},
+	} {
+		if errors.Is(err, known.err) {
+			return known.class
+		}
+	}
+	return "login_failed"
 }
 
 // runLogin starts the agent's login exec and stores the session.
@@ -254,30 +278,18 @@ func (b *Bot) runLoginTarget(ctx context.Context, m *models.Message, thread int,
 		tier = runner.TierOwner
 	}
 
-	// Ensure container is running.
-	containerID, prov, err := b.runner.PrepareConversationLogin(ctx, rc.Folder, thread, tier, b.allowlist)
-	if err != nil {
-		b.loginFailed(ctx, m.Chat.ID, thread, rc.Folder, "ensure container", err)
-		return false
-	}
-
-	b.replyLoginText(ctx, m.Chat.ID, thread, "Starting authentication flow...")
-
-	// Spawn interactive exec.
-	loginCtx, loginCancel := context.WithTimeout(context.Background(), loginTimeout)
-	// Use the per-chat provider (could be claude or codex).
-	exec, err := b.runner.Docker().ExecInteractive(loginCtx, containerID,
-		prov.LoginCmd(),
-		nil,
-	)
+	// The session outlives this update, but giving up on the update while the
+	// login is still starting gives up on the login too.
+	loginCtx, loginCancel := context.WithTimeout(context.WithoutCancel(ctx), loginTimeout)
+	started := context.AfterFunc(ctx, loginCancel)
+	exec, prov, err := b.runner.StartConversationLogin(loginCtx, rc.Folder, thread, tier, b.allowlist)
+	started()
 	if err != nil {
 		loginCancel()
-		b.loginFailed(ctx, m.Chat.ID, thread, rc.Folder, "ExecInteractive", err)
+		b.loginFailed(ctx, m.Chat.ID, thread, rc.Folder, "start", err)
 		return false
 	}
-
-	// Closing the attachment bounds a blocked ReadLine when the flow times out.
-	context.AfterFunc(loginCtx, func() { _ = exec.Close() })
+	b.replyLoginText(ctx, m.Chat.ID, thread, "Starting authentication flow...")
 
 	return b.publishLogin(ctx, m, &loginSession{
 		exec: exec, ctx: loginCtx, cancel: loginCancel, chatID: m.Chat.ID,
@@ -524,6 +536,9 @@ func (b *Bot) checkAuthAfterLogin(ctx context.Context, session *loginSession) bo
 	}
 	status, err := b.runner.CheckConversationAuth(ctx, session.folder, session.thread, session.provider, session.tier, b.allowlist)
 	if err != nil {
+		b.log.Error("/login: auth check failed",
+			slog.String("folder", session.folder),
+			slog.String("error_class", loginErrorClass(err)))
 		return false
 	}
 	return status.LoggedIn

@@ -122,6 +122,8 @@ type Runner struct {
 	unknownExecutions  map[string]string
 	operationSequence  uint64
 	operationCancels   map[uint64]context.CancelFunc
+	// logins are the folders' running native login CLIs (agentSlotsMu).
+	logins map[string]*LoginExec
 
 	pendingGateReleases []func()
 
@@ -1328,9 +1330,8 @@ func (r *Runner) extractAndIngest(ctx context.Context, chatFolder string, thread
 // ChatsDir returns the host-side chats directory path.
 func (r *Runner) ChatsDir() string { return r.paths.ChatsDir }
 
-// Docker returns the underlying Docker client handle. Used by
-// login.go to call ExecInteractive directly (the login flow needs
-// the raw interactive exec primitive, not the high-level Run facade).
+// Docker returns the underlying Docker client handle, used to wire the group
+// runtime. Logins go through StartConversationLogin, which owns their process.
 func (r *Runner) Docker() *Docker { return r.d }
 
 // LastActivity returns the timestamp of the chat's most recent agent
