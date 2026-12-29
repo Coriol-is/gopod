@@ -20,7 +20,8 @@ const (
 	// loginSettle is how long the CLI may finish by itself after a code was
 	// submitted: it can still be saving credentials when it reports success.
 	loginSettle = 5 * time.Second
-	// loginStopTimeout bounds the whole stop, including Docker round trips.
+	// loginStopTimeout bounds stopping the CLI, and again stopping its runtime
+	// when the CLI's exit cannot be proven, including Docker round trips.
 	loginStopTimeout = 20 * time.Second
 )
 
@@ -46,12 +47,18 @@ func (l *LoginExec) WriteStdin(data []byte) (int, error) {
 }
 
 // Close detaches, stops the CLI and reopens the folder. Concurrent callers wait
-// for the same stop. When the exit cannot be proven it returns an error and the
-// next admission check fails closed as for any unaccounted process.
+// for the same stop. A login that cannot be proven gone takes its runtime down;
+// if that fails too, Close returns an error and the folder stays held.
 func (l *LoginExec) Close() error {
 	l.closeOnce.Do(func() {
 		_ = l.InteractiveExec.Close()
-		l.closeErr = l.stop()
+		if err := l.stop(); err != nil {
+			l.closeErr = l.stopRuntime(err)
+		}
+		if l.closeErr != nil {
+			// Hold the folder before the login stops accounting for it.
+			l.r.markExecutionUnknown(l.folder, l.containerID)
+		}
 		l.r.agentSlotsMu.Lock()
 		delete(l.r.logins, l.folder)
 		l.r.agentSlotsMu.Unlock()
@@ -74,6 +81,19 @@ func (l *LoginExec) stop() error {
 		return fmt.Errorf("runner: stopping login: %w", err)
 	}
 	return l.waitExit(ctx, 2*time.Second)
+}
+
+// stopRuntime ends a login that outlived its group signal, such as a detached
+// child. The folder admits nothing else, so no other work is interrupted.
+func (l *LoginExec) stopRuntime(cause error) error {
+	l.r.log.Warn("login still running, stopping its runtime", slog.String("chat", l.folder), slog.Any("err", cause))
+	ctx, cancel := context.WithTimeout(context.Background(), loginStopTimeout)
+	defer cancel()
+	stopErr := l.r.d.Stop(ctx, l.containerID, DefaultStopGrace)
+	if l.r.d.containerDead(ctx, l.containerID) {
+		return nil
+	}
+	return fmt.Errorf("%w: login process: %w", ErrExecutionUnproven, errors.Join(cause, stopErr))
 }
 
 // waitExit polls until only the runtime's own process is left. The folder

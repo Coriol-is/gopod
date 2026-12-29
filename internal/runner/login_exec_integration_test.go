@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/docker/docker/client"
 )
 
 // stubbornLogin behaves like `claude auth login`: it prints a prompt and keeps
@@ -104,5 +106,44 @@ func TestIntegrationLifecycleLoginDrain(t *testing.T) {
 	defer stop()
 	if err := r.ForceDrain(force); err != nil {
 		t.Fatalf("force drain: %v", err)
+	}
+}
+
+// A child that left the login's process group survives the group signal, so
+// only stopping the runtime proves that the login is over.
+func TestIntegrationLifecycleLoginDetachedChildLeavesChatUsable(t *testing.T) {
+	folder := "inttest-login-detached"
+	r, login, id := startTestLogin(t, folder, []string{"sh", "-c", "setsid sleep 300 >/dev/null 2>&1 & echo ready; sleep 300"})
+	if err := login.Close(); err != nil {
+		t.Fatalf("detached child left unproven: %v", err)
+	}
+	if !r.d.containerDead(t.Context(), id) {
+		t.Fatal("runtime with a detached login child is still running")
+	}
+	release, err := r.acquireAgentSlot(t.Context(), folder)
+	if err != nil {
+		t.Fatalf("chat blocked after login: %v", err)
+	}
+	release()
+}
+
+// When even the runtime's death cannot be established, a drain must not report
+// success while the login may still be alive.
+func TestIntegrationLifecycleUnprovenLoginBlocksDrain(t *testing.T) {
+	r, login, _ := startTestLogin(t, "inttest-login-unproven", stubbornLogin)
+	docker := r.d
+	broken, err := client.NewClientWithOpts(client.WithHost("tcp://127.0.0.1:1"), client.WithVersion("1.47"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer broken.Close()
+	r.d = &Docker{cli: broken, log: quietLog()}
+	err = login.Close()
+	r.d = docker
+	if !errors.Is(err, ErrExecutionUnproven) {
+		t.Fatalf("close without Docker: %v", err)
+	}
+	if err := r.WaitDrained(t.Context()); !errors.Is(err, ErrExecutionUnproven) {
+		t.Fatalf("drain ignored a live login: %v", err)
 	}
 }
