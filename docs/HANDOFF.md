@@ -25,7 +25,8 @@ the one-approval rule; this is not a general bypass. CI runs again, the billing 
    same minute no longer share a batch (only the last one ran), a failed or refused run is
    recorded as `error` instead of `success`, and slots of a still-unfinished recurring task are
    `skipped` ([D076](DECISIONS.md)). Rows written before this fix may say `success` for runs that
-   never happened. Known gap: a run stopped for a superseded epoch still logs `success`.
+   never happened. Known gaps: a run stopped for a superseded epoch still logs `success`; if the
+   database write that finishes a turn fails, its task is skipped until the controller restarts.
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
 3. **Pending acceptance:** a real `/login` with a valid code, the `/model` picker in a real

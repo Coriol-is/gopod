@@ -259,9 +259,17 @@ func (s *Scheduler) skipOverlap(ctx context.Context, t store.TaskRecord, now int
 	if busy == 0 {
 		return false
 	}
-	if err := s.store.LogTaskRun(ctx, store.TaskRunLog{TaskID: t.ID, RunAt: t.NextRun, Status: "skipped",
-		Error: fmt.Sprintf("previous run is unfinished (turn %d)", busy)}); err != nil {
-		s.log.Error("scheduler: LogTaskRun", slog.String("task", t.ID), slog.Any("err", err))
+	// The earlier run may be stranded behind a worker that gave up; a new
+	// Enqueue used to restart it.
+	s.queue.Wake(t.ChatFolder)
+	// A re-fired slot already has its row.
+	if _, err := s.store.GetTaskRun(ctx, t.ID, t.NextRun); errors.Is(err, store.ErrTaskRunNotFound) {
+		if err := s.store.LogTaskRun(ctx, store.TaskRunLog{TaskID: t.ID, RunAt: t.NextRun, Status: "skipped",
+			Error: fmt.Sprintf("previous run is unfinished (turn %d)", busy)}); err != nil {
+			s.log.Error("scheduler: LogTaskRun", slog.String("task", t.ID), slog.Any("err", err))
+		}
+	} else if err != nil {
+		s.log.Error("scheduler: GetTaskRun", slog.String("task", t.ID), slog.Any("err", err))
 	}
 	nextRun, status := computeNextRun(t, now)
 	if err := s.store.UpdateTaskStatus(ctx, t.ID, status, nextRun, t.LastRun); err != nil {

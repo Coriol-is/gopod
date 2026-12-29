@@ -2566,6 +2566,7 @@ run one after another, so a user message behind them waits for each of them.
 
 While a recurring task has an unfinished turn, its later slots are recorded as `skipped` and the
 schedule advances, so a task slower than its interval, or a held chat, cannot build a backlog.
+A skip also wakes the chat's queue, so a run stranded after exhausted retries still executes.
 One-off tasks are never skipped.
 
 A scheduled run that fails in the runner, including a refusal before it starts, ends as turn
