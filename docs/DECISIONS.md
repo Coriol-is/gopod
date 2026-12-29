@@ -2564,7 +2564,12 @@ shared a batch with another one was recorded as `done`/`success` without reachin
 Legacy scheduled tasks now always run alone, as managed attempts already do. Tasks due together
 run one after another, so a user message behind them waits for each of them.
 
-A scheduled run that fails, including one the runner refuses before it starts, ends as turn
-`failed` and task run `error` with the reason. It is not retried: the runner error does not
-prove that the agent had no side effects. Recurring tasks run again at their next slot. Nothing
-is sent to Telegram, as before. Past rows are not rewritten.
+While a recurring task has an unfinished turn, its later slots are recorded as `skipped` and the
+schedule advances, so a task slower than its interval, or a held chat, cannot build a backlog.
+One-off tasks are never skipped.
+
+A scheduled run that fails in the runner, including a refusal before it starts, ends as turn
+`failed` and task run `error` with the reason, redacted and limited to 500 characters. It is not
+retried: the runner error does not prove that the agent had no side effects. Errors raised before
+the runner is called (scope or claim lookup) keep the queue's ordinary retries. Recurring tasks
+run again at their next slot. Nothing is sent to Telegram, as before. Past rows are not rewritten.

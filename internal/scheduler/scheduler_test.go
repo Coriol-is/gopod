@@ -394,3 +394,67 @@ func TestTasksDueTogetherEachRunAndRecordTheirOwnOutcome(t *testing.T) {
 		}
 	}
 }
+
+// Slots of one recurring task must not pile up behind a slow run: while a run of
+// the task is unfinished, later slots are recorded as skipped and the schedule
+// advances. Once the run ends the task runs again.
+func TestRecurringTaskSkipsSlotsWhileItsRunIsUnfinished(t *testing.T) {
+	st := newSchedulerTestStore(t)
+	ctx := context.Background()
+	id, err := st.CreateTask(ctx, store.TaskRecord{ChatFolder: "owner", ChatJID: "tg:1", Prompt: "p", ScheduleType: "interval", ScheduleValue: "1m", NextRun: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := st.CreateTask(ctx, store.TaskRecord{ChatFolder: "owner", ChatJID: "tg:1", Prompt: "other", ScheduleType: "interval", ScheduleValue: "1m", NextRun: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, finished := make(chan struct{}), make(chan struct{}, 8)
+	var calls atomic.Int32
+	handler := func(context.Context, []queue.Item) error { calls.Add(1); <-release; return nil }
+	q := queue.New(ctx, handler, 1, storeAdapter{st}, discardLogger())
+	t.Cleanup(q.Close)
+	s := New(st, q, discardLogger())
+	q.OnDone(func(queue.Item, error) { finished <- struct{}{} })
+
+	fire := func(id string, now int64) store.TaskRunLog {
+		t.Helper()
+		task, err := st.GetTask(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.runTask(ctx, task, now)
+		run, err := st.GetTaskRun(ctx, id, task.NextRun)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run
+	}
+	first := fire(id, 5_000)
+	if first.Status != "running" || first.TurnID == 0 {
+		t.Fatalf("first slot = %+v, want running", first)
+	}
+	for _, now := range []int64{70_000, 140_000} {
+		if run := fire(id, now); run.Status != "skipped" || run.TurnID != 0 || run.Error == "" {
+			t.Errorf("slot at %d = %+v, want skipped with a reason and no turn", now, run)
+		}
+	}
+	task, _ := st.GetTask(ctx, id)
+	if task.Status != "active" || task.NextRun != 200_000 || task.LastRun != 5_000 {
+		t.Errorf("task = %+v, want active, next_run advanced, last_run of the real run", task)
+	}
+	if run := fire(other, 140_000); run.Status != "running" {
+		t.Errorf("another task = %+v, want queued", run)
+	}
+	close(release)
+	for range 2 {
+		<-finished
+	}
+	if run := fire(id, 210_000); run.TurnID == 0 {
+		t.Errorf("slot after the run ended = %+v, want a turn", run)
+	}
+	<-finished
+	if n := calls.Load(); n != 3 {
+		t.Errorf("agent ran %d times, want 3", n)
+	}
+}

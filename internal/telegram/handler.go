@@ -14,6 +14,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/Coriol-is/gopod/internal/control"
+	picoclog "github.com/Coriol-is/gopod/internal/log"
 	"github.com/Coriol-is/gopod/internal/queue"
 	"github.com/Coriol-is/gopod/internal/runner"
 	"github.com/Coriol-is/gopod/internal/store"
@@ -597,12 +598,24 @@ func (b *Bot) deliverSyncReply(ctx context.Context, item queue.Item, reply strin
 	}
 }
 
-// taskRunError is a scheduled run that failed. It must be recorded as failed
-// but never replayed, because the agent's side effects are unknown.
-type taskRunError struct{ err error }
+// taskRunErrorMax caps, in runes, the agent text kept in a taskRunError.
+const taskRunErrorMax = 500
 
-func (e *taskRunError) Error() string  { return "scheduled run failed: " + e.err.Error() }
-func (e *taskRunError) Unwrap() error  { return e.err }
+// taskRunError is a scheduled run that failed. It must be recorded as failed
+// but never replayed, because the agent's side effects are unknown. Its text is
+// persisted and can carry raw agent stderr, so it is redacted and bounded.
+type taskRunError struct {
+	cause error
+	text  string
+}
+
+func newTaskRunError(err error) *taskRunError {
+	text := redactSecrets(picoclog.NewRedactor().Text(err.Error()))
+	return &taskRunError{cause: err, text: "scheduled run failed: " + truncateRunes(text, taskRunErrorMax)}
+}
+
+func (e *taskRunError) Error() string  { return e.text }
+func (e *taskRunError) Unwrap() error  { return e.cause }
 func (e *taskRunError) NoReplay() bool { return true }
 
 // runTaskSilently runs a scheduled turn without any Telegram traffic. A
@@ -629,7 +642,7 @@ func (b *Bot) runTaskSilently(ctx context.Context, item queue.Item) error {
 	}
 	if err != nil {
 		b.log.Error("scheduled turn failed", slog.Int64("turn", item.ID), slog.String("folder", item.Folder), slog.Any("err", err))
-		return &taskRunError{err}
+		return newTaskRunError(err)
 	}
 	b.log.Info("scheduled turn finished; stdout discarded, delivery is by agent IPC only",
 		slog.Int64("turn", item.ID), slog.String("folder", item.Folder), slog.Int("stdout_bytes", len(out)))
