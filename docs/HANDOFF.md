@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-12-29 (PRs #202–#204 merged; controller `fe6c012` live from `main`)
+**Last updated:** 2026-12-29 (PRs #202–#205 merged; controller `951208e` live from `main`)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -15,13 +15,14 @@ owner. No acceptance result or deployment status changes with this instruction.
 
 ## CLI update and chat-block fixes merged and live — 2026-12-29
 
-Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `fe6c012`, built from `main`.
-PRs #201–#204 are merged; required CI was green on each merged head of #202–#204, and an
-independent review found no blockers. The owner authorized the admin merges of #202–#204 past
+Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `951208e`, built from `main`.
+PRs #201–#205 are merged; required CI was green on each merged head of #202–#205, and an
+independent review found no blockers. The owner authorized the admin merges of #202–#205 past
 the one-approval rule; this is not a general bypass. CI runs again, the billing lock is gone.
 [Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
-1. **Scheduled tasks, [PR #205](https://github.com/Coriol-is/gopod/pull/205):** tasks due in the
+1. **Scheduled tasks, [PR #205](https://github.com/Coriol-is/gopod/pull/205), live since
+   2026-12-29 16:15 UTC, not yet observed on a real coinciding run:** tasks due in the
    same minute no longer share a batch (only the last one ran), a failed or refused run is
    recorded as `error` instead of `success`, and slots of a still-unfinished recurring task are
    `skipped` ([D076](DECISIONS.md)). Rows written before this fix may say `success` for runs that

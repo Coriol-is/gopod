@@ -131,3 +131,18 @@ re-review those final commits; tests that failed before them pass.
 - Controller healthy at 09:10 UTC, binary SHA-256 `27675586…6a53de` matches the build; chats,
   sessions, tasks and preferences kept identical row hashes; no warnings or errors after start.
 - Not yet observed: a real turn or `/login` on this version.
+
+## Rollout 6 — scheduled-task fix, controller `951208e`, 2026-12-29
+
+[PR #205](https://github.com/Coriol-is/gopod/pull/205) runs every task due in the same minute and
+records failed or refused runs as `error` (D076).
+
+- Admin squash with the owner's explicit permission. `test` and `isolation-spike` were green on
+  the merged head `be16934`; the independent reviewer approved it. Sonar failed (advisory); its
+  findings were not read. The merged tree is identical to `be16934`.
+- Backup `20261229T161359Z-db-5ac56d8b` verified; rollback `gopod-rollback:pre-951208e`.
+- Controller started at 16:15 UTC, healthy, 0 restarts, binary SHA-256 `e20065ce…60caa0` matches
+  the build; chats, sessions, tasks and preferences kept identical row hashes; no warnings or
+  errors after start.
+- First coinciding run on this version: 17:00 UTC, `freefeed-daily-digest` and
+  `preset-gmail.urgent`.
