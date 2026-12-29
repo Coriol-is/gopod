@@ -128,9 +128,10 @@ func TestIntegrationLifecycleLoginDetachedChildLeavesChatUsable(t *testing.T) {
 }
 
 // When even the runtime's death cannot be established, a drain must not report
-// success while the login may still be alive.
+// success while the login may still be alive. The hold ends with the login.
 func TestIntegrationLifecycleUnprovenLoginBlocksDrain(t *testing.T) {
-	r, login, _ := startTestLogin(t, "inttest-login-unproven", stubbornLogin)
+	folder := "inttest-login-unproven"
+	r, login, id := startTestLogin(t, folder, stubbornLogin)
 	docker := r.d
 	broken, err := client.NewClientWithOpts(client.WithHost("tcp://127.0.0.1:1"), client.WithVersion("1.47"))
 	if err != nil {
@@ -146,4 +147,15 @@ func TestIntegrationLifecycleUnprovenLoginBlocksDrain(t *testing.T) {
 	if err := r.WaitDrained(t.Context()); !errors.Is(err, ErrExecutionUnproven) {
 		t.Fatalf("drain ignored a live login: %v", err)
 	}
+	if _, err := r.d.Exec(t.Context(), id, killAgentCmd(login.pidFile, agentKillGrace), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := login.waitExit(t.Context(), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	release, err := r.acquireAgentSlot(t.Context(), folder)
+	if err != nil {
+		t.Fatalf("idle chat blocked after a Docker outage: %v", err)
+	}
+	release()
 }
