@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,13 @@ import (
 
 // ErrDraining is a pre-dispatch refusal. Callers must retain accepted input.
 var ErrDraining = errors.New("runner: restart drain in progress")
+
+// unresolvedExecution marks a folder whose processes could not be inspected.
+// Unlike a container ID, it clears once the runtime is provably idle.
+const unresolvedExecution = "unresolved"
+
+// quiescenceTimeout bounds one process check of a chat runtime.
+const quiescenceTimeout = 5 * time.Second
 
 // ErrFolderBusy: a slot-free caller (login, public Ensure) found an agent or
 // background operation holding the folder; nothing was recycled or started.
@@ -146,6 +154,21 @@ func (r *Runner) markExecutionUnknown(folder, containerID string) {
 	r.agentSlotsMu.Unlock()
 }
 
+// markExecutionUnresolved holds folder after an inspection that produced no
+// process evidence either way. It never replaces an existing, stronger marker.
+func (r *Runner) markExecutionUnresolved(folder string) {
+	r.agentSlotsMu.Lock()
+	defer r.agentSlotsMu.Unlock()
+	if r.unknownExecutions[folder] != "" {
+		return
+	}
+	if r.unknownExecutions == nil {
+		r.unknownExecutions = make(map[string]string)
+	}
+	r.unknownExecutions[folder] = unresolvedExecution
+	r.signalSlotsLocked()
+}
+
 // tryIdleSlot makes the idle check and operation admission mutually exclusive.
 // It never cancels maintenance in order to evict its container.
 func (r *Runner) tryIdleSlot(folder string) (func(), bool) {
@@ -224,7 +247,7 @@ func (r *Runner) reconcileExited(ctx context.Context) {
 	}
 	r.agentSlotsMu.Unlock()
 	for folder, id := range copy {
-		if id == "unresolved" {
+		if id == unresolvedExecution {
 			// An inspection failure left no process evidence either way. The
 			// marker clears once the runtime is gone or provably idle.
 			actual, err := r.d.inspectByName(ctx, ContainerName(folder))
@@ -311,18 +334,32 @@ func (r *Runner) markContainerUnknown(ctx context.Context, id string) {
 // verifyQuiescent checks for unregistered/detached processes after the owned exec
 // has settled. Production runtime PID 1 is sleep; any additional process must
 // have an operation claim. Called only while admission excludes concurrent exec.
+//
+// The check ignores cancellation of ctx: a user turn cancels background work at
+// any moment, and an aborted listing says nothing about the runtime. Callers
+// observe the cancellation in their next step.
 func (r *Runner) verifyQuiescent(ctx context.Context, folder string) error {
 	if r.d == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), quiescenceTimeout)
+	defer cancel()
 	id, err := r.d.inspectByName(ctx, ContainerName(folder))
 	if err != nil {
+		r.log.Warn("runtime inspection failed", slog.String("chat", folder), slog.Any("err", err))
 		return fmt.Errorf("%w: inspect runtime", ErrExecutionUnproven)
 	}
 	if id == "" || r.d.containerDead(ctx, id) {
 		return nil
 	}
-	if idle, err := r.d.quiescent(ctx, id); err != nil || !idle {
+	idle, err := r.d.quiescent(ctx, id)
+	if err != nil {
+		r.log.Error("runtime process check failed; chat held until proven idle", slog.String("chat", folder), slog.Any("err", err))
+		r.markExecutionUnresolved(folder)
+		return ErrExecutionUnproven
+	}
+	if !idle {
+		r.log.Error("unregistered process in runtime; chat held until the container exits", slog.String("chat", folder), slog.String("container", id))
 		r.markExecutionUnknown(folder, id)
 		return ErrExecutionUnproven
 	}
@@ -365,19 +402,10 @@ func (d *Docker) stopQuarantined(ctx context.Context) error {
 // transport closed without death evidence. Other namespaces cannot reuse its
 // capacity while it may still be consuming resources.
 func (r *Runner) releaseGateWhenSettled(ctx context.Context, folder string, release func()) {
-	probe, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if err := r.verifyQuiescent(probe, folder); err != nil {
+	if err := r.verifyQuiescent(ctx, folder); err != nil {
 		// Inspection failure without an ID is still unresolved capacity for
 		// this folder, whatever other namespaces are already holding.
-		r.agentSlotsMu.Lock()
-		if r.unknownExecutions == nil {
-			r.unknownExecutions = make(map[string]string)
-		}
-		if r.unknownExecutions[folder] == "" {
-			r.unknownExecutions[folder] = "unresolved"
-		}
-		r.agentSlotsMu.Unlock()
+		r.markExecutionUnresolved(folder)
 	}
 	r.agentSlotsMu.Lock()
 	if len(r.unknownExecutions) > 0 {

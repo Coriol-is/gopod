@@ -58,7 +58,7 @@ func (l *LoginExec) Close() error {
 		if l.closeErr != nil {
 			// Hold the folder before the login stops accounting for it, until
 			// the runtime is gone or provably idle.
-			l.r.markExecutionUnknown(l.folder, "unresolved")
+			l.r.markExecutionUnresolved(l.folder)
 		}
 		l.r.agentSlotsMu.Lock()
 		delete(l.r.logins, l.folder)
