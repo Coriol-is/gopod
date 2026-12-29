@@ -21,14 +21,12 @@ independent review found no blockers. The owner authorized the admin merges of #
 the one-approval rule; this is not a general bypass. CI runs again, the billing lock is gone.
 [Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
-1. **Proposed next, not fixed:** a scheduled task refused before it starts is recorded as
-   `done`/`success`, so it is neither retried nor visible as failed. Fourteen runs were lost
-   this way on 2026-12-28.
-   **Also found 2026-12-29, not fixed:** scheduled tasks due at the same minute can share one
-   queue batch (`sameBatch`), and only the last item's prompt runs (`internal/telegram/resume.go`,
-   `items[len(items)-1]`). At 09:00 UTC `preset-gmail.urgent` (turn 1015) was batched with
-   `preset-cal.agenda` (1016), never reached the agent, and was still recorded as `success`.
-   Fix both together: one task per batch, and a real status for a run that did not execute.
+1. **Scheduled tasks, [PR #205](https://github.com/Coriol-is/gopod/pull/205):** tasks due in the
+   same minute no longer share a batch (only the last one ran), a failed or refused run is
+   recorded as `error` instead of `success`, and slots of a still-unfinished recurring task are
+   `skipped` ([D076](DECISIONS.md)). Rows written before this fix may say `success` for runs that
+   never happened. Known gaps: a run stopped for a superseded epoch still logs `success`; if the
+   database write that finishes a turn fails, its task is skipped until the controller restarts.
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
 3. **Pending acceptance:** a real `/login` with a valid code, the `/model` picker in a real

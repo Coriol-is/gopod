@@ -734,15 +734,15 @@ func (q *Queue) Position(folder string, turnID int64) int {
 	return 0
 }
 
-// sameBatch reports whether two pending items may share a batch: one
-// conversation and one source. A batch runs only its last item, so a
-// scheduled task must never be coalesced with a user message (either
-// would be marked done without running).
+// sameBatch reports whether two pending items may share a batch: user
+// messages of one conversation. A batch runs only its last item, so a
+// scheduled task never shares one, not even with another task: whatever it
+// was coalesced with would be marked done without running.
 func sameBatch(a, b Item) bool {
-	if a.Managed() || b.Managed() {
-		return false // a managed run is always a singleton batch
+	if a.Managed() || b.Managed() || a.Source == "task" || b.Source == "task" {
+		return false
 	}
-	return a.ThreadID == b.ThreadID && (a.Source == "task") == (b.Source == "task")
+	return a.ThreadID == b.ThreadID
 }
 
 // drainPending atomically takes the leading same-thread run of pending

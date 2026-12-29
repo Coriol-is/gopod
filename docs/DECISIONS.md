@@ -2551,3 +2551,26 @@ The current gated foreground implementation already follows this behavior; this
 acceptance changes the specification and closes the policy question, not the
 production activation or native/client acceptance gates. Legacy non-frozen fallback
 behavior is outside this decision.
+
+
+## D076 — Scheduled runs are singleton batches and report their failures
+
+**Status:** accepted by the owner, 2026-12-29. Supersedes the legacy `task` coalescing described
+in the durable session binding decision and, in D038, the rule that a failed scheduled run is
+only logged.
+
+A queue batch runs only its last item. That suits user messages, but a scheduled task that
+shared a batch with another one was recorded as `done`/`success` without reaching the agent.
+Legacy scheduled tasks now always run alone, as managed attempts already do. Tasks due together
+run one after another, so a user message behind them waits for each of them.
+
+While a recurring task has an unfinished turn, its later slots are recorded as `skipped` and the
+schedule advances, so a task slower than its interval, or a held chat, cannot build a backlog.
+A skip also wakes the chat's queue, so a run stranded after exhausted retries still executes.
+One-off tasks are never skipped.
+
+A scheduled run that fails in the runner, including a refusal before it starts, ends as turn
+`failed` and task run `error` with the reason, redacted and limited to 500 characters. It is not
+retried: the runner error does not prove that the agent had no side effects. Errors raised before
+the runner is called (scope or claim lookup) keep the queue's ordinary retries. Recurring tasks
+run again at their next slot. Nothing is sent to Telegram, as before. Past rows are not rewritten.

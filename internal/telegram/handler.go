@@ -14,6 +14,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/Coriol-is/gopod/internal/control"
+	picoclog "github.com/Coriol-is/gopod/internal/log"
 	"github.com/Coriol-is/gopod/internal/queue"
 	"github.com/Coriol-is/gopod/internal/runner"
 	"github.com/Coriol-is/gopod/internal/store"
@@ -597,12 +598,33 @@ func (b *Bot) deliverSyncReply(ctx context.Context, item queue.Item, reply strin
 	}
 }
 
+// taskRunErrorMax caps, in runes, the agent text kept in a taskRunError.
+const taskRunErrorMax = 500
+
+// taskRunError is a scheduled run that failed. It must be recorded as failed
+// but never replayed, because the agent's side effects are unknown. Its text is
+// persisted and can carry raw agent stderr, so it is redacted and bounded.
+type taskRunError struct {
+	cause error
+	text  string
+}
+
+func newTaskRunError(err error) *taskRunError {
+	text := redactSecrets(picoclog.NewRedactor().Text(err.Error()))
+	return &taskRunError{cause: err, text: "scheduled run failed: " + truncateRunes(text, taskRunErrorMax)}
+}
+
+func (e *taskRunError) Error() string  { return e.text }
+func (e *taskRunError) Unwrap() error  { return e.cause }
+func (e *taskRunError) NoReplay() bool { return true }
+
 // runTaskSilently runs a scheduled turn without any Telegram traffic. A
 // scheduled run has exactly one delivery owner, its agent IPC messages (D038):
-// stdout is discarded, never sent to chat 0 or anywhere else, and a failure of
-// the run is logged but never reported as an undelivered reply, because the
-// queue would then rerun a finished model execution. Only shutdown is
-// returned, so the turn is marked interrupted rather than done.
+// stdout is discarded, never sent to chat 0 or anywhere else. A failure of the
+// run, including a refusal before it started, is returned as a taskRunError so
+// the turn and its task run are recorded as failed, but the queue never reruns
+// it: the model execution may have finished. Shutdown is returned as is, so the
+// turn is marked interrupted.
 func (b *Bot) runTaskSilently(ctx context.Context, item queue.Item) error {
 	prompt := item.Text
 	if item.Resumed {
@@ -620,7 +642,7 @@ func (b *Bot) runTaskSilently(ctx context.Context, item queue.Item) error {
 	}
 	if err != nil {
 		b.log.Error("scheduled turn failed", slog.Int64("turn", item.ID), slog.String("folder", item.Folder), slog.Any("err", err))
-		return nil
+		return newTaskRunError(err)
 	}
 	b.log.Info("scheduled turn finished; stdout discarded, delivery is by agent IPC only",
 		slog.Int64("turn", item.ID), slog.String("folder", item.Folder), slog.Int("stdout_bytes", len(out)))

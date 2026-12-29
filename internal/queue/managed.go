@@ -524,6 +524,11 @@ func (q *Queue) kick(folder string) {
 	}()
 }
 
+// Wake restarts dispatch for a folder whose worker retired with items still
+// pending, as after exhausted retries. It is a no-op while a worker is active
+// or the folder is held, draining or empty.
+func (q *Queue) Wake(folder string) { q.kick(folder) }
+
 // FolderHeld reports whether a possibly running managed attempt holds the
 // folder. The runner consults it before recycling a container.
 func (q *Queue) FolderHeld(folder string) bool { return q.folderHeld(folder) }

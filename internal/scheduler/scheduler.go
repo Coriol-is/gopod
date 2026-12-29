@@ -139,6 +139,9 @@ func (s *Scheduler) runTask(ctx context.Context, t store.TaskRecord, now int64) 
 		return
 	}
 	t = current
+	if s.skipOverlap(ctx, t, now) {
+		return
+	}
 	registration, err := s.store.GetByFolder(ctx, t.ChatFolder)
 	if err != nil || registration.JID != t.ChatJID {
 		return
@@ -227,6 +230,54 @@ func (s *Scheduler) runTask(ctx context.Context, t store.TaskRecord, now int64) 
 		slog.Int64("turn", turnID),
 		slog.String("new_status", newStatus),
 		slog.Int64("next_run", nextRun))
+}
+
+// skipOverlap handles a recurring task whose earlier run is still queued or
+// running: this slot is recorded as skipped and the schedule advances, so slots
+// never pile up behind a slow run or a held chat. A one-off task has no later
+// slot and is never skipped.
+func (s *Scheduler) skipOverlap(ctx context.Context, t store.TaskRecord, now int64) bool {
+	if t.ScheduleType != "cron" && t.ScheduleType != "interval" {
+		return false
+	}
+	turns, err := s.store.ListUnfinishedTurns(ctx)
+	if err != nil {
+		s.log.Error("scheduler: overlap check failed, running the slot", slog.String("task", t.ID), slog.Any("err", err))
+		return false
+	}
+	var busy int64
+	for _, turn := range turns {
+		id, slot, ok := parseTaskSourceID(turn.SourceID)
+		if turn.Source != "task" || turn.AttemptID != "" || !ok || id != t.ID {
+			continue
+		}
+		if slot == t.NextRun {
+			return false // this very slot was enqueued before a crash; Enqueue dedups it
+		}
+		busy = turn.ID
+	}
+	if busy == 0 {
+		return false
+	}
+	// The earlier run may be stranded behind a worker that gave up; a new
+	// Enqueue used to restart it.
+	s.queue.Wake(t.ChatFolder)
+	// A re-fired slot already has its row.
+	if _, err := s.store.GetTaskRun(ctx, t.ID, t.NextRun); errors.Is(err, store.ErrTaskRunNotFound) {
+		if err := s.store.LogTaskRun(ctx, store.TaskRunLog{TaskID: t.ID, RunAt: t.NextRun, Status: "skipped",
+			Error: fmt.Sprintf("previous run is unfinished (turn %d)", busy)}); err != nil {
+			s.log.Error("scheduler: LogTaskRun", slog.String("task", t.ID), slog.Any("err", err))
+		}
+	} else if err != nil {
+		s.log.Error("scheduler: GetTaskRun", slog.String("task", t.ID), slog.Any("err", err))
+	}
+	nextRun, status := computeNextRun(t, now)
+	if err := s.store.UpdateTaskStatus(ctx, t.ID, status, nextRun, t.LastRun); err != nil {
+		s.log.Error("scheduler: UpdateTaskStatus", slog.String("task", t.ID), slog.Any("err", err))
+	}
+	s.log.Warn("scheduler: slot skipped, previous run is unfinished", slog.String("task", t.ID),
+		slog.Int64("slot", t.NextRun), slog.Int64("unfinished_turn", busy), slog.Int64("next_run", nextRun))
+	return true
 }
 
 // taskSourceID is the queue dedup key for one scheduled slot.
