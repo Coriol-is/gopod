@@ -112,6 +112,8 @@ func (s *Scheduler) poll(ctx context.Context) {
 	if s.queue.Draining() {
 		return
 	}
+	// An ended run whose status was not saved would look like an overlap below.
+	s.queue.SettleFinished(ctx)
 	now := time.Now().UnixMilli()
 	tasks, err := s.store.GetDueTasks(ctx, now)
 	if err != nil {

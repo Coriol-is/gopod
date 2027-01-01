@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 )
@@ -74,7 +75,8 @@ const (
 // ErrStopped is returned by a Handler (possibly wrapped) when the user
 // stopped the turn. The queue marks the batch StatusStopped, does not
 // retry it, and reports a nil error to OnDone hooks: the user got the
-// partial reply they asked for.
+// partial reply they asked for. A scheduled task has no such user, so its
+// hooks and turn row get the error.
 var ErrStopped = errors.New("queue: turn stopped by user")
 
 // MaxAttempts is how many times a turn may be started (across process
@@ -144,6 +146,7 @@ type Queue struct {
 	forcing   bool
 	running   map[string]*activeBatch
 	drainWake chan struct{}
+	unsaved   map[int64]turnOutcome // terminal statuses not yet persisted, by turn id
 
 	// Managed task dispatch state (managed.go); all nil/zero without SetManaged.
 	managed   *ManagedRuntime
@@ -152,6 +155,9 @@ type Queue struct {
 	holds     map[string]holdState // attempt id -> held capacity
 	now       func() time.Time
 }
+
+// turnOutcome is a terminal status and its error text.
+type turnOutcome struct{ status, errText string }
 
 type chatState struct {
 	pending          []Item
@@ -543,7 +549,11 @@ workLoop:
 			}
 			if errors.Is(err, ErrStopped) {
 				q.resetRetries(folder)
-				q.finish(items, StatusStopped, nil)
+				var reason error
+				if items[0].Source == "task" {
+					reason = err // no user asked for this stop: the run did not complete
+				}
+				q.finish(items, StatusStopped, reason)
 				break // terminal, not a failure: no retry
 			}
 
@@ -694,6 +704,12 @@ func (q *Queue) finish(items []Item, status string, err error) {
 			}
 			if merr := q.store.MarkFinished(context.WithoutCancel(q.ctx), it.ID, status, errText); merr != nil {
 				q.log.Error("queue: mark finished", slog.Int64("turn", it.ID), slog.Any("err", merr))
+				q.mu.Lock()
+				if q.unsaved == nil {
+					q.unsaved = make(map[int64]turnOutcome)
+				}
+				q.unsaved[it.ID] = turnOutcome{status, errText}
+				q.mu.Unlock()
 			}
 		}
 	}
@@ -704,6 +720,31 @@ func (q *Queue) finish(items []Item, status string, err error) {
 		for _, h := range hooks {
 			h(it, err)
 		}
+	}
+}
+
+// SettleFinished retries the terminal statuses that finish could not persist.
+// Until one lands, its row still reads as running, which would make the
+// scheduler skip that task forever. It only writes: completion hooks already
+// ran and the turn is never rerun. It does nothing while draining or closed;
+// startup recovery settles whatever is left.
+func (q *Queue) SettleFinished(ctx context.Context) {
+	q.mu.Lock()
+	if q.store == nil || q.closed || q.draining || len(q.unsaved) == 0 {
+		q.mu.Unlock()
+		return
+	}
+	retry := maps.Clone(q.unsaved)
+	q.mu.Unlock()
+	for id, out := range retry {
+		if err := q.store.MarkFinished(ctx, id, out.status, out.errText); err != nil {
+			q.log.Error("queue: mark finished, will retry", slog.Int64("turn", id), slog.Any("err", err))
+			continue
+		}
+		q.mu.Lock()
+		delete(q.unsaved, id)
+		q.mu.Unlock()
+		q.log.Info("queue: late turn outcome saved", slog.Int64("turn", id), slog.String("status", out.status))
 	}
 }
 
