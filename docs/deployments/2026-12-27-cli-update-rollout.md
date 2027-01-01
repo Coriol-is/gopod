@@ -150,3 +150,22 @@ records failed or refused runs as `error` (D076).
   ended `done`/`success`. Memory extraction after the first was cancelled by the second (one
   WARN) and the queue kept working.
 - Not yet observed live: a failed task recorded as `error`, a `skipped` slot.
+
+## Rollout 7 — task outcome gaps, controller `25ca735`, 2027-01-01
+
+[PR #206](https://github.com/Coriol-is/gopod/pull/206) closes the two gaps left by #205: a run
+stopped for a superseded epoch logged as `success`, and a task skipped until restart after a
+failed write of its turn outcome.
+
+- Admin squash with the owner's explicit permission. `test`, `isolation-spike` and Sonar were
+  green on the merged head `bcfd56d`; the independent reviewer approved it. The merged tree is
+  identical. `main` CI is green (run 53178815877); its Sonar analysis was cancelled.
+- The first deployment attempt stopped before touching the service because the local copy of
+  `hashes.py` was gone; the identical copy from the previous release directory was used.
+- Backup `20270101T181428Z-db-a99266d2` verified; rollback `gopod-rollback:pre-25ca735`.
+- Controller started at 18:16 UTC, healthy, 0 restarts, binary SHA-256 `d4001e34…003a65` matches
+  the build; chats, sessions, tasks and preferences kept identical row hashes.
+- Coinciding run, 19:00 UTC: `freefeed-ai-digest` (turn 1080, 35 s) and `preset-gmail.evening`
+  (turn 1081, 41 s) both ended `done`/`success`. One WARN: memory extraction was cancelled.
+- Between rollouts 6 and 7 all recorded task runs ended `success`.
+- Not observed live: either fixed failure, a failed task, a `skipped` slot.

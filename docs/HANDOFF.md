@@ -1,6 +1,6 @@
 # gopod — current handoff
 
-**Last updated:** 2026-12-29 (PRs #202–#205 merged; controller `951208e` live from `main`)
+**Last updated:** 2027-01-01 (PRs #202–#206 merged; controller `25ca735` live from `main`)
 
 Read this first; use [ROADMAP](../ROADMAP.md) for the
 approved queue, [proposal registry](proposals/README.md) for CP status and
@@ -13,11 +13,11 @@ per-check permission. See [CLAUDE.md](../CLAUDE.md#workflow-rules). Older refere
 to "owner in Telegram" do not require handing automatable checks back to the
 owner. No acceptance result or deployment status changes with this instruction.
 
-## CLI update and chat-block fixes merged and live — 2026-12-29
+## CLI update and chat-block fixes merged and live — 2027-01-01
 
-Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `951208e`, built from `main`.
-PRs #201–#205 are merged; required CI was green on each merged head of #202–#205, and an
-independent review found no blockers. The owner authorized the admin merges of #202–#205 past
+Pi runs Claude Code 2.1.358, Codex 0.180.0 and controller `25ca735`, built from `main`.
+PRs #201–#206 are merged; required CI was green on each merged head of #202–#206, and an
+independent review found no blockers. The owner authorized the admin merges of #202–#206 past
 the one-approval rule; this is not a general bypass. CI runs again, the billing lock is gone.
 [Evidence](deployments/2026-12-27-cli-update-rollout.md).
 
@@ -26,11 +26,13 @@ the one-approval rule; this is not a general bypass. CI runs again, the billing 
    same minute no longer share a batch (only the last one ran), a failed or refused run is
    recorded as `error` instead of `success`, and slots of a still-unfinished recurring task are
    `skipped` ([D076](DECISIONS.md)). Rows written before this fix may say `success` for runs that
-   never happened. A follow-up PR makes a
-   run stopped for a superseded epoch end as `error`, and retries a turn outcome whose database
-   write failed on every scheduler poll, so its task is no longer skipped until a restart. Known
-   gap: if the controller dies during a run, or the write of the task run row itself fails, that
-   row stays `running`; the schedule is not affected and no such row exists on the Pi.
+   never happened. [PR #206](https://github.com/Coriol-is/gopod/pull/206), live
+   since 2027-01-01 18:16 UTC, records a run stopped for a superseded epoch as `error` and retries
+   on every scheduler poll a turn outcome whose database write failed, so its task is no longer
+   skipped until a restart. Neither failure has been seen live; only tests cover them. Known
+   gaps: if the controller dies during a run, or the write of the task run row itself fails (likely
+   in the same database outage), that row stays `running`; a restart before the retry succeeds
+   marks the finished turn `failed: execution_unknown`. The schedule is not affected.
 2. **ChatGPT stays on `free`:** old sessions recorded with `gpt-6.1-*` fail until a listed
    model is chosen with `/model` in that conversation. Scheduled tasks use the main one.
 3. **Pending acceptance:** a real `/login` with a valid code, the `/model` picker in a real
@@ -39,7 +41,10 @@ the one-approval rule; this is not a general bypass. CI runs again, the billing 
    repairs (turns 572, 665, 758).
 5. **Review nits left open:** a stale picker button can save `codex-mini-latest` on a Claude
    conversation; Claude-style names in the Codex cache are not filtered; `StartConversationLogin`
-   is untested; `WaitDrained` may overrun by up to 5 s per chat when Docker hangs.
+   is untested; `WaitDrained` may overrun by up to 5 s per chat when Docker hangs. From
+   #206: the error of a superseded run starts with "turn stopped by user" although nobody stopped
+   it; an outcome saved late gets the retry time as `finished_at` and run duration 0; the
+   draining/closed guard of `SettleFinished` is untested.
 
 ## Resume here — implementation first, then comprehensive acceptance, 2026-11-19
 
