@@ -1122,3 +1122,94 @@ func TestBatchesNeverSpanThreads(t *testing.T) {
 		}
 	}
 }
+
+// A stopped scheduled run has no user who asked for the stop: its completion
+// hook and its turn row must carry the reason instead of reading as a success.
+func TestStoppedTaskReportsItsReason(t *testing.T) {
+	reason := errors.New("superseded context epoch")
+	var calls atomic.Int32
+	st := &flakyFinishStore{statusStore: newStatusStore(), errText: map[int64]string{}}
+	q := New(context.Background(), func(context.Context, []Item) error {
+		calls.Add(1)
+		return fmt.Errorf("%w: %w", ErrStopped, reason)
+	}, 1, st, silentLog())
+	t.Cleanup(q.Close)
+	finished := make(chan error, 1)
+	q.OnDone(func(_ Item, err error) { finished <- err })
+	id, _ := q.Enqueue(context.Background(), Item{Folder: "a", Source: "task", SourceID: "t:1"})
+	if err := <-finished; !errors.Is(err, reason) {
+		t.Errorf("OnDone err = %v, want the stop reason", err)
+	}
+	if got := st.statusOf(id); got != StatusStopped {
+		t.Errorf("status = %q, want %q", got, StatusStopped)
+	}
+	if got := st.errorOf(id); !strings.Contains(got, reason.Error()) {
+		t.Errorf("turn error = %q, want the stop reason", got)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("handler calls = %d, want no rerun", n)
+	}
+}
+
+// flakyFinishStore fails MarkFinished while failing is set.
+type flakyFinishStore struct {
+	*statusStore
+	failing atomic.Bool
+	errText map[int64]string
+}
+
+func (s *flakyFinishStore) MarkFinished(ctx context.Context, id int64, status, errText string) error {
+	if s.failing.Load() {
+		return errors.New("disk I/O error")
+	}
+	s.mu.Lock()
+	s.errText[id] = errText
+	s.mu.Unlock()
+	return s.statusStore.MarkFinished(ctx, id, status, errText)
+}
+
+func (s *flakyFinishStore) errorOf(id int64) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.errText[id]
+}
+
+// A terminal status whose write failed is kept and written later, once, with
+// the original outcome; the turn is not run again.
+func TestSettleFinishedWritesAnOutcomeThatFailedToPersist(t *testing.T) {
+	st := &flakyFinishStore{statusStore: newStatusStore(), errText: map[int64]string{}}
+	st.failing.Store(true)
+	var calls atomic.Int32
+	q := New(context.Background(), func(context.Context, []Item) error {
+		calls.Add(1)
+		return refusedRun{}
+	}, 1, st, silentLog())
+	t.Cleanup(q.Close)
+	finished := make(chan error, 2)
+	q.OnDone(func(_ Item, err error) { finished <- err })
+	id, _ := q.Enqueue(context.Background(), Item{Folder: "a", Source: "task", SourceID: "t:1"})
+	<-finished
+
+	q.SettleFinished(context.Background()) // still failing: the outcome is kept
+	if got := st.statusOf(id); got != "running" {
+		t.Fatalf("status = %q, want running while the store fails", got)
+	}
+	st.failing.Store(false)
+	q.SettleFinished(context.Background())
+	if got, text := st.statusOf(id), st.errorOf(id); got != StatusFailed || text != "run refused" {
+		t.Errorf("settled as %q %q, want failed with the original reason", got, text)
+	}
+	_ = st.statusStore.MarkFinished(context.Background(), id, "sentinel", "")
+	q.SettleFinished(context.Background())
+	if got := st.statusOf(id); got != "sentinel" {
+		t.Errorf("status = %q, want no second write", got)
+	}
+	if n := calls.Load(); n != 1 || len(finished) != 0 {
+		t.Errorf("handler calls = %d, extra hooks = %d, want 1 and 0", n, len(finished))
+	}
+}
+
+type refusedRun struct{}
+
+func (refusedRun) Error() string  { return "run refused" }
+func (refusedRun) NoReplay() bool { return true }

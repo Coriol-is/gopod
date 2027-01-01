@@ -3,9 +3,11 @@ package scheduler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -543,5 +545,75 @@ func TestRefiredSkippedSlotIsRecordedOnce(t *testing.T) {
 	err = st.DB().QueryRowContext(ctx, `SELECT count(*) FROM task_run_logs WHERE task_id=? AND run_at=?`, id, task.NextRun).Scan(&counts)
 	if err != nil || counts != 1 {
 		t.Errorf("rows for the slot = %d (%v), want 1", counts, err)
+	}
+}
+
+type flakyFinishAdapter struct {
+	storeAdapter
+	failing *atomic.Bool
+}
+
+func (a flakyFinishAdapter) MarkFinished(ctx context.Context, id int64, status, e string) error {
+	if a.failing.Load() {
+		return errors.New("disk I/O error")
+	}
+	return a.storeAdapter.MarkFinished(ctx, id, status, e)
+}
+
+// One failed write of a turn's outcome must not skip its task until the
+// controller restarts.
+func TestTaskRunsAgainAfterItsOutcomeFailedToPersist(t *testing.T) {
+	st := newSchedulerTestStore(t)
+	ctx := context.Background()
+	id, err := st.CreateTask(ctx, store.TaskRecord{ChatFolder: "owner", ChatJID: "tg:1", Prompt: "p", ScheduleType: "interval", ScheduleValue: "1ms", NextRun: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failing atomic.Bool
+	failing.Store(true)
+	q := queue.New(ctx, func(context.Context, []queue.Item) error { return nil }, 1, flakyFinishAdapter{storeAdapter{st}, &failing}, discardLogger())
+	t.Cleanup(q.Close)
+	s := New(st, q, discardLogger())
+	finished := make(chan queue.Item, 4)
+	q.OnDone(func(it queue.Item, _ error) { finished <- it })
+
+	s.poll(ctx)
+	first := <-finished
+	failing.Store(false)
+	time.Sleep(5 * time.Millisecond) // the next slot becomes due
+	s.poll(ctx)
+	select {
+	case second := <-finished:
+		if second.ID == first.ID {
+			t.Errorf("turn %d ran twice", first.ID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatalf("task %s was skipped although its run had ended", id)
+	}
+	if turn, err := st.GetTurn(ctx, first.ID); err != nil || turn.Status != store.TurnDone {
+		t.Errorf("first turn = %+v, %v, want done", turn, err)
+	}
+}
+
+// A run the queue stopped without executing is an error, not a success.
+func TestStoppedTaskRunIsRecordedAsError(t *testing.T) {
+	st := newSchedulerTestStore(t)
+	ctx := context.Background()
+	id, err := st.CreateTask(ctx, store.TaskRecord{ChatFolder: "owner", ChatJID: "tg:1", Prompt: "p", ScheduleType: "once", NextRun: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := queue.New(ctx, func(context.Context, []queue.Item) error {
+		return fmt.Errorf("%w: superseded context epoch", queue.ErrStopped)
+	}, 1, storeAdapter{st}, discardLogger())
+	t.Cleanup(q.Close)
+	s := New(st, q, discardLogger())
+	finished := make(chan struct{}, 1)
+	q.OnDone(func(queue.Item, error) { finished <- struct{}{} })
+	s.poll(ctx)
+	<-finished
+	run, err := st.GetTaskRun(ctx, id, 1)
+	if err != nil || run.Status != "error" || !strings.Contains(run.Error, "superseded context epoch") {
+		t.Errorf("run = %+v, %v, want error with the reason", run, err)
 	}
 }
